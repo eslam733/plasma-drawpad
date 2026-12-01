@@ -32,6 +32,8 @@ export async function readPadState() {
     }
 }
 
+const CONTROL_TIMEOUT_MS = 8000;
+
 export async function sendControl(kind, command, arg, drawing) {
     await mkdir(controlFolder(), {recursive: true});
     sequence += 1;
@@ -39,7 +41,8 @@ export async function sendControl(kind, command, arg, drawing) {
     const commandFile = join(controlFolder(), `cmd-${id}.json`);
     const resultFile = join(controlFolder(), `result-${id}.json`);
     await atomicWrite(commandFile, {id, drawing, kind, command, arg});
-    const deadline = Date.now() + 3000;
+    // the Plasma widget reads and writes files through a shell helper, so allow it time
+    const deadline = Date.now() + CONTROL_TIMEOUT_MS;
     while (Date.now() < deadline) {
         try {
             const result = JSON.parse(await readFile(resultFile, 'utf8'));
@@ -51,7 +54,7 @@ export async function sendControl(kind, command, arg, drawing) {
         }
     }
     await rm(commandFile, {force: true});
-    throw new Error('Draw Pad did not respond within 3 seconds.');
+    throw new Error(`Draw Pad did not respond within ${CONTROL_TIMEOUT_MS / 1000} seconds.`);
 }
 
 export async function routeToPad(name, command, arg, ids) {
