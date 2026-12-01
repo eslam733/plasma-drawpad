@@ -1,68 +1,243 @@
+/* Colours are translucent greys and one blue so they read on light and dark shell themes. */
+
 .drawpad-item {
   padding: 6px;
 }
 
 .drawpad-item:hover,
-.drawpad-item:focus {
+.drawpad-item:focus,
+.drawpad-item:active {
   background-color: transparent;
 }
 
 .drawpad {
-  spacing: 6px;
+  spacing: 4px;
 }
 
 .drawpad-bar {
   spacing: 2px;
 }
 
-.drawpad-button {
+.drawpad-icon {
   padding: 4px;
   border-radius: 6px;
-  color: #ffffff;
 }
 
-.drawpad-button:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+.drawpad-icon:hover,
+.drawpad-text-button:hover,
+.drawpad-tab:hover,
+.drawpad-menu-item:hover,
+.drawpad-shape:hover {
+  background-color: rgba(128, 128, 128, 0.18);
 }
 
-.drawpad-button:checked {
-  background-color: rgba(255, 255, 255, 0.2);
+.drawpad-icon:checked,
+.drawpad-text-button:checked,
+.drawpad-tab:checked {
+  background-color: rgba(53, 132, 228, 0.22);
+  color: #3584e4;
 }
 
-.drawpad-button:insensitive {
-  color: rgba(255, 255, 255, 0.35);
+.drawpad-icon:insensitive,
+.drawpad-menu-item:insensitive {
+  color: rgba(128, 128, 128, 0.6);
+}
+
+.drawpad-text-button {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.9em;
+}
+
+.drawpad-zoom {
+  min-width: 46px;
+}
+
+.drawpad-separator {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background-color: rgba(128, 128, 128, 0.35);
 }
 
 .drawpad-swatch {
   width: 18px;
   height: 18px;
-  margin: 5px 3px;
+  margin: 5px 2px;
   border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(128, 128, 128, 0.5);
+}
+
+.drawpad-swatch:hover {
+  border: 2px solid rgba(128, 128, 128, 0.9);
 }
 
 .drawpad-swatch:checked {
-  border: 2px solid #ffffff;
+  border: 2px solid #3584e4;
+}
+
+.drawpad-opacity {
+  width: 80px;
+  margin: 0 6px;
 }
 
 .drawpad-frame {
   border-radius: 6px;
 }
 
-/* The canvas paints its own paper, so it reads this color instead of
-   using background-color, which St would draw over the content. */
-.drawpad-canvas {
-  color: #fafafa;
-  -drawpad-paper: #242424;
+/* The canvas paints its own paper; its text colour is the ink for 'Follow theme'. */
+.drawpad-canvas:focus {
+  border: 1px solid rgba(53, 132, 228, 0.6);
+}
+
+.drawpad-empty-hint {
+  color: rgba(128, 128, 128, 0.9);
+  text-align: center;
 }
 
 .drawpad-entry {
   min-height: 0;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1.5px solid #3584e4;
+}
+
+.drawpad-floating,
+.drawpad-panel {
+  background-color: rgba(40, 40, 44, 0.97);
+  color: #eeeeec;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 8px;
+  padding: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.drawpad-panel {
+  padding: 10px;
+  spacing: 6px;
+}
+
+.drawpad-menu {
+  spacing: 16px;
+}
+
+.drawpad-menu-column {
+  spacing: 1px;
+  min-width: 170px;
+}
+
+.drawpad-heading {
+  font-size: 0.8em;
+  font-weight: bold;
+  color: rgba(238, 238, 236, 0.6);
+  padding: 8px 8px 2px;
+}
+
+.drawpad-menu-item {
   padding: 4px 8px;
+  border-radius: 5px;
+}
+
+.drawpad-title {
+  font-weight: bold;
+  padding: 2px 2px 6px;
+}
+
+.drawpad-dim {
+  color: rgba(238, 238, 236, 0.7);
+  padding: 0 6px;
+}
+
+.drawpad-floating .drawpad-dim {
+  padding: 0 8px;
+}
+
+.drawpad-key {
+  font-weight: bold;
+  min-width: 96px;
+  text-align: right;
+  padding-right: 10px;
+}
+
+.drawpad-shortcut-columns {
+  spacing: 18px;
+}
+
+.drawpad-shape {
+  padding: 4px;
+  border-radius: 6px;
+}
+
+.drawpad-shape-cell {
+  spacing: 2px;
+  width: 76px;
+}
+
+.drawpad-shape-name {
+  font-size: 0.8em;
+}
+
+.drawpad-dialog {
+  spacing: 8px;
+  min-width: 320px;
+}
+
+.drawpad-dialog-entry {
+  min-width: 300px;
+}
+
+.drawpad-dialog-entry.multiline {
+  min-width: 460px;
+  min-height: 160px;
+}
+
+.drawpad-dialog-entry:error {
+  border: 1px solid #e5484d;
+}
+
+.drawpad-message {
+  max-width: 320px;
+}
+
+.drawpad-error {
+  color: #ff7b72;
+}
+
+.drawpad-dialog-buttons {
+  spacing: 6px;
+}
+
+.drawpad-dialog-button {
+  padding: 5px 14px;
+  border-radius: 6px;
+  background-color: rgba(128, 128, 128, 0.25);
+}
+
+.drawpad-dialog-button:hover {
+  background-color: rgba(128, 128, 128, 0.4);
+}
+
+.drawpad-dialog-button.default {
+  background-color: #3584e4;
+  color: #ffffff;
+}
+
+.drawpad-tabs {
+  spacing: 2px;
+}
+
+.drawpad-tab {
+  padding: 3px 10px;
+  border-radius: 5px;
+  font-size: 0.9em;
+}
+
+.drawpad-tab:checked {
+  font-weight: bold;
 }
 
 .drawpad-status {
-  font-size: 0.9em;
-  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.85em;
+  color: rgba(128, 128, 128, 1);
   padding: 0 4px;
 }

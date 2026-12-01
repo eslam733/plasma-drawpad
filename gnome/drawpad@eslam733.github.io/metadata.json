@@ -1,7 +1,7 @@
 {
   "uuid": "drawpad@eslam733.github.io",
   "name": "Draw Pad",
-  "description": "A quick sketch pad for system design in the top bar. Draw boxes, databases, arrows and freehand lines, label them, and save the sketch as a PNG in your Pictures folder.",
+  "description": "A sketch pad for system design in the top bar. Draw boxes, databases, queues, services and arrows that stay attached to shapes, label them, group, align and style them, and organise the work in drawings and pages. Start from templates or a pasted Mermaid flowchart, and export PNG, SVG or Mermaid.\n\nClipboard: Copy (Ctrl+C, or Copy in the menu) puts the selection or drawing on the clipboard as shapes, PNG, SVG or Mermaid text, and Paste (Ctrl+V) reads text from the clipboard. The clipboard is only used when you ask for it.\n\nDrawings are saved in ~/.local/share/drawpad, where the Draw Pad MCP server lets an AI assistant you connect read and edit them.",
   "shell-version": [
     "46",
     "47",
@@ -11,5 +11,5 @@
   ],
   "settings-schema": "org.gnome.shell.extensions.drawpad",
   "url": "https://github.com/eslam733/plasma-drawpad",
-  "version-name": "1.2"
+  "version-name": "2.0"
 }

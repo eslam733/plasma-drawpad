@@ -1,0 +1,133 @@
+import QtQuick 2.15
+import QtCore
+import org.kde.plasma.plasma5support 2.0 as Plasma5Support
+import org.kde.kquickcontrolsaddons 2.0 as KQuickAddons
+
+Item {
+    id: host
+    function stripFile(url) { return decodeURIComponent(url.toString().replace(/^file:\/\//, "")) }
+    property string dataDir: stripFile(StandardPaths.writableLocation(StandardPaths.GenericDataLocation))
+    property string picturesDir: stripFile(StandardPaths.writableLocation(StandardPaths.PicturesLocation))
+    property string documentsDir: stripFile(StandardPaths.writableLocation(StandardPaths.DocumentsLocation))
+
+    Plasma5Support.DataSource {
+        id: execEngine
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(sourceName, data) {
+            var cb = callbacks[sourceName]
+            if (cb) {
+                cb(data["stdout"], data["exit code"])
+                delete callbacks[sourceName]
+                disconnectSource(sourceName)
+            }
+        }
+    }
+
+    property var callbacks: ({})
+    property int commandCount: 0
+
+    // The executable engine keys sources by their command line and skips one that is
+    // already connected, so every command gets a unique trailing shell comment.
+    function runCmd(cmd, cb) {
+        commandCount += 1
+        var source = cmd + " # " + commandCount
+        callbacks[source] = cb || function () {}
+        execEngine.connectSource(source)
+    }
+
+    function quote(path) {
+        return "'" + String(path).replace(/'/g, "'\\''") + "'"
+    }
+
+    // Qt.btoa treats its input as Latin-1, so encode the text as UTF-8 bytes first.
+    function utf8Base64(text) {
+        var bytes = encodeURIComponent(text).replace(/%([0-9A-F]{2})/g, function (match, hex) {
+            return String.fromCharCode(parseInt(hex, 16))
+        })
+        return Qt.btoa(bytes)
+    }
+
+    function readFile(path, cb) {
+        runCmd("cat " + quote(path), function (out, code) {
+            cb(code === 0 ? out : null)
+        })
+    }
+
+    // Writes in base64 chunks (a whole drawing can exceed the command line limit),
+    // then renames into place so readers never see a half-written file.
+    function writeFile(path, text, cb) {
+        var data = utf8Base64(text)
+        var tmp = path + ".tmp"
+        var chunkSize = 48000
+        var chunks = []
+        for (var i = 0; i < data.length; i += chunkSize)
+            chunks.push(data.slice(i, i + chunkSize))
+        if (chunks.length === 0)
+            chunks.push("")
+        writeChunk(0)
+
+        function writeChunk(index) {
+            // the first chunk also creates the folder, so a write never races a separate mkdir
+            var prefix = index === 0 ? "mkdir -p " + quote(path.replace(/\/[^\/]*$/, "")) + " && " : ""
+            var redirect = index === 0 ? " > " : " >> "
+            runCmd(prefix + "printf %s '" + chunks[index] + "' | base64 -d" + redirect + quote(tmp), function (out, code) {
+                if (code !== 0) {
+                    if (cb)
+                        cb(false)
+                    return
+                }
+                if (index + 1 < chunks.length) {
+                    writeChunk(index + 1)
+                    return
+                }
+                runCmd("mv " + quote(tmp) + " " + quote(path), function (out2, code2) {
+                    if (cb)
+                        cb(code2 === 0)
+                })
+            })
+        }
+    }
+
+    function listDir(path, cb) {
+        runCmd("ls -1 " + quote(path), function(out, code) {
+            if (code === 0) {
+                cb(out.split('\n').filter(function(x) { return x.length > 0 }))
+            } else {
+                cb([])
+            }
+        })
+    }
+
+    function removeFile(path) {
+        runCmd("rm -f " + quote(path))
+    }
+
+    function mkdir(path, cb) {
+        runCmd("mkdir -p " + quote(path), function (out, code) {
+            if (cb)
+                cb(code === 0)
+        })
+    }
+
+    KQuickAddons.Clipboard {
+        id: clipboard
+    }
+
+    function copyText(text) {
+        clipboard.content = text
+    }
+
+    function readClipboardText(cb) {
+        cb(clipboard.content)
+    }
+
+    function copyImage(url) {
+        clipboard.content = url
+    }
+
+    Component.onCompleted: {
+        mkdir(dataDir + "/drawpad/drawings")
+        mkdir(dataDir + "/drawpad/control")
+    }
+}

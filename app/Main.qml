@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtCore
+import DrawPad.Host 1.0
+import "qml" as Shared
 
 ApplicationWindow {
     id: window
@@ -13,27 +15,41 @@ ApplicationWindow {
 
     Settings {
         id: store
-        property string shapesJson: "[]"
+        property string shapesJson: ""
+        property string currentDrawing: "My drawing"
         property bool showGrid: true
+        property string paperMode: "auto"
         property alias windowWidth: window.width
         property alias windowHeight: window.height
     }
 
-    DrawPad {
+    Shared.DrawPad {
         anchors.fill: parent
         anchors.margins: 8
 
-        inkColor: window.palette.text
-        paperColor: window.palette.base
+        host: HostApp
+
+        themeInk: window.palette.text
+        themePaper: window.palette.base
         accentColor: window.palette.highlight
         uiTextColor: window.palette.windowText
         fontFamily: Qt.application.font.family
-        exportDir: decodeURIComponent(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString().replace(/^file:\/\//, ""))
 
         showGrid: store.showGrid
-        onGridToggled: on => store.showGrid = on
-        onPersist: json => store.shapesJson = json
+        currentDrawing: store.currentDrawing
+        paperMode: store.paperMode
+        legacyJson: store.shapesJson
+        hostName: "app"
 
-        Component.onCompleted: load(store.shapesJson)
+        onGridToggled: function(on) { store.showGrid = on }
+        onPaperModeChosen: function(mode) { store.paperMode = mode }
+        onLegacyMigrated: store.shapesJson = ""
+        onShowRequested: { window.show(); window.raise(); window.requestActivate() }
+        onHideRequested: window.showMinimized()
+        onToggleRequested: window.visibility === Window.Minimized ? (window.showNormal(), window.raise(), window.requestActivate()) : window.showMinimized()
+
+        onCurrentDrawingChanged: {
+            store.currentDrawing = currentDrawing
+        }
     }
 }

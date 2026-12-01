@@ -2,3 +2,4 @@ test/config.js
 build/
 dist/
 .flatpak-builder/
+gnome/drawpad@eslam733.github.io/core/

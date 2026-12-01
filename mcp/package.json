@@ -1,0 +1,22 @@
+{
+    "name": "drawpad-mcp",
+    "version": "0.1.0",
+    "description": "MCP server for Draw Pad diagrams",
+    "type": "module",
+    "bin": {
+        "drawpad-mcp": "server.mjs"
+    },
+    "engines": {
+        "node": ">=20"
+    },
+    "scripts": {
+        "start": "node server.mjs",
+        "test": "node --test",
+        "prepack": "mkdir -p core && cp ../shared/core/*.mjs core/"
+    },
+    "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.0",
+        "@resvg/resvg-js": "^2.6.0",
+        "zod": "^3.25.0"
+    }
+}
