@@ -22,6 +22,20 @@ This picks the right widget for your Plasma version and installs it with its ico
 
 You can also grab a `.plasmoid` file from [Releases](https://github.com/eslam733/plasma-drawpad/releases) and install it with `kpackagetool6 -t Plasma/Applet -i drawpad-plasma6-*.plasmoid` (or `kpackagetool5` with the Plasma 5 file).
 
+### GNOME Shell 46 to 51
+
+Draw Pad is also a GNOME Shell extension: a button in the top bar that opens the pad.
+
+![Draw Pad in the GNOME top bar](docs/screenshot-gnome.png)
+
+Download `drawpad@eslam733.github.io.shell-extension.zip` from [Releases](https://github.com/eslam733/plasma-drawpad/releases), then:
+
+```bash
+gnome-extensions install drawpad@eslam733.github.io.shell-extension.zip
+```
+
+Log out and back in, then turn it on in the Extensions app or with `gnome-extensions enable drawpad@eslam733.github.io`.
+
 ### Any desktop (GNOME, KDE, …)
 
 Download `drawpad.flatpak` from [Releases](https://github.com/eslam733/plasma-drawpad/releases) and open it (GNOME Software and KDE Discover can install it), or run:
@@ -60,7 +74,8 @@ Flatpak fetches the KDE runtime it needs from Flathub on first install. The app 
 | `plasma5/`, `plasma6/` | Widget entry point and metadata for each Plasma version |
 | `app/`, `CMakeLists.txt` | Standalone Qt 6 app |
 | `flatpak/` | Flatpak manifest, desktop entry and AppStream metadata |
-| `build.sh` | Builds both `.plasmoid` packages into `dist/` |
+| `gnome/` | GNOME Shell extension: `model.js` (shapes, hit-testing, history), `render.js` (Cairo drawing), `pad.js` (the widget) |
+| `build.sh` | Builds both `.plasmoid` packages and the GNOME extension zip into `dist/` |
 
 Build and run the app:
 
@@ -76,6 +91,12 @@ Try widget changes without touching your panel: `./install.sh && plasmawindowed 
 printf 'var outDir = "/tmp/drawpad";\nvar dark = false;\n' > test/config.js
 mkdir -p /tmp/drawpad
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software qmlscene test/Harness.qml
+```
+
+Test the GNOME extension's model and renderer without a running shell (writes light and dark PNGs):
+
+```bash
+gjs -m test/gnome-render.js /tmp/drawpad
 ```
 
 ## License

@@ -14,4 +14,11 @@ for plasma in 5 6; do
     cp "icons/$id.svg" "$pkg/contents/icons/drawpad.svg"
     (cd "$pkg" && zip -qr "../../drawpad-plasma$plasma-$version.plasmoid" .)
 done
-ls dist/*.plasmoid
+
+# GNOME Shell extension zip, ready for extensions.gnome.org
+if command -v gnome-extensions >/dev/null; then
+    ext=gnome/drawpad@eslam733.github.io
+    gnome-extensions pack "$ext" --force --out-dir=dist \
+        --extra-source=model.js --extra-source=render.js --extra-source=pad.js --extra-source=icons
+fi
+ls dist/*.plasmoid dist/*.zip 2>/dev/null

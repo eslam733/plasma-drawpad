@@ -1,0 +1,68 @@
+.drawpad-item {
+  padding: 6px;
+}
+
+.drawpad-item:hover,
+.drawpad-item:focus {
+  background-color: transparent;
+}
+
+.drawpad {
+  spacing: 6px;
+}
+
+.drawpad-bar {
+  spacing: 2px;
+}
+
+.drawpad-button {
+  padding: 4px;
+  border-radius: 6px;
+  color: #ffffff;
+}
+
+.drawpad-button:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.drawpad-button:checked {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.drawpad-button:insensitive {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.drawpad-swatch {
+  width: 18px;
+  height: 18px;
+  margin: 5px 3px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.drawpad-swatch:checked {
+  border: 2px solid #ffffff;
+}
+
+.drawpad-frame {
+  border-radius: 6px;
+}
+
+/* The canvas paints its own paper, so it reads this color instead of
+   using background-color, which St would draw over the content. */
+.drawpad-canvas {
+  color: #fafafa;
+  -drawpad-paper: #242424;
+}
+
+.drawpad-entry {
+  min-height: 0;
+  padding: 4px 8px;
+}
+
+.drawpad-status {
+  font-size: 0.9em;
+  color: rgba(255, 255, 255, 0.7);
+  padding: 0 4px;
+}

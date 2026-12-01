@@ -1,0 +1,16 @@
+{
+  "uuid": "drawpad@eslam733.github.io",
+  "name": "Draw Pad",
+  "description": "A quick sketch pad for system design in the top bar. Draw boxes, databases, arrows and freehand lines, label them, and save the sketch as a PNG in your Pictures folder.",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.drawpad",
+  "url": "https://github.com/eslam733/plasma-drawpad",
+  "version-name": "1.2"
+}
