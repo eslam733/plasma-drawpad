@@ -22,7 +22,14 @@ You can also grab a `.plasmoid` file from [Releases](https://github.com/eslam733
 
 ### Any desktop (GNOME, KDE, …)
 
-A standalone app with the same canvas is built from this repo with CMake and Qt 6, and packaged as a Flatpak (`flatpak/io.github.eslam733.plasma-drawpad.yml`).
+Download `drawpad.flatpak` from [Releases](https://github.com/eslam733/plasma-drawpad/releases) and open it (GNOME Software and KDE Discover can install it), or run:
+
+```bash
+flatpak install --user drawpad.flatpak
+flatpak run io.github.eslam733.plasma-drawpad
+```
+
+Flatpak fetches the KDE runtime it needs from Flathub on first install. The app is not listed on Flathub itself; the bundle is built by GitHub Actions from `flatpak/io.github.eslam733.plasma-drawpad.yml`.
 
 ## Tools
 
