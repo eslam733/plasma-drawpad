@@ -2,8 +2,8 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 
-// One tab per page. Click switches, double-click renames, right-click offers
-// rename, move and delete; '+' adds a page.
+// One tab per page. Click switches, double-click renames, × deletes (Ctrl+Z brings
+// it back), right-click offers rename, move and delete; '+' adds a page.
 Flow {
     id: tabs
 
@@ -41,7 +41,9 @@ Flow {
 
             property bool selected: index === tabs.current
 
-            width: tabLabel.implicitWidth + 20
+            property bool canDelete: tabs.pages.length > 1
+
+            width: tabLabel.implicitWidth + (canDelete ? 34 : 20)
             height: 28
             radius: 4
             color: selected ? Qt.rgba(pad.accentColor.r, pad.accentColor.g, pad.accentColor.b, 0.18)
@@ -50,7 +52,8 @@ Flow {
 
             Label {
                 id: tabLabel
-                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+                x: 10
                 text: modelData
                 font.pixelSize: 12
                 font.bold: tab.selected
@@ -74,6 +77,34 @@ Flow {
                     if (mouse.button === Qt.LeftButton)
                         tabs.startRename(index)
                 }
+            }
+
+            // × deletes the page (shown on the current or hovered tab when there is more than one)
+            Rectangle {
+                width: 16
+                height: 16
+                radius: 8
+                anchors.right: parent.right
+                anchors.rightMargin: 5
+                anchors.verticalCenter: parent.verticalCenter
+                visible: tab.canDelete && (tab.selected || tabMouse.containsMouse || closeMouse.containsMouse)
+                color: closeMouse.containsMouse ? Qt.rgba(pad.uiTextColor.r, pad.uiTextColor.g, pad.uiTextColor.b, 0.15) : "transparent"
+
+                Glyph {
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    kind: "close"
+                    color: pad.uiTextColor
+                }
+                MouseArea {
+                    id: closeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: tabs.pad.deletePage(index)
+                }
+                ToolTip.visible: closeMouse.containsMouse
+                ToolTip.text: "Delete page (Ctrl+Z brings it back)"
+                ToolTip.delay: 500
             }
         }
     }
@@ -106,7 +137,7 @@ Flow {
         MenuItem {
             text: "Delete page"
             enabled: tabs.pages.length > 1
-            onTriggered: tabs.run("deletePage", tabs.menuIndex)
+            onTriggered: tabs.pad.deletePage(tabs.menuIndex)
         }
     }
 
