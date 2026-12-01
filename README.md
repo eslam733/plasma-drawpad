@@ -10,7 +10,7 @@ A quick sketch pad for system design. Drop boxes, databases and arrows, label th
 
 ### KDE Plasma 5 or 6
 
-On Plasma 6, install it from the [KDE Store](https://store.kde.org/p/2383218/), or in Plasma: right-click the panel → **Add Widgets…** → **Get New Widgets…** → search **Draw Pad**. Or from source:
+Install it from the KDE Store: [Plasma 6](https://store.kde.org/p/2383218/) or [Plasma 5](https://store.kde.org/p/2383219/). In Plasma itself: right-click the panel → **Add Widgets…** → **Get New Widgets…** → search **Draw Pad**. Or from source:
 
 ```bash
 git clone https://github.com/eslam733/plasma-drawpad.git
