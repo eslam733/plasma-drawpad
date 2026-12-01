@@ -166,8 +166,7 @@ FocusScope {
     // 'page' (optional) is applied once the file is loaded; the Plasma host reads files asynchronously.
     function openDrawing(name, page) {
         commitOpenEdit()
-        if (dirty)
-            saveNow()
+        flushBeforeSwitch()
         currentDrawing = name
         lastJson = ""
         if (!host) {
@@ -201,8 +200,7 @@ FocusScope {
             return
         }
         commitOpenEdit()
-        if (dirty)
-            saveNow()
+        flushBeforeSwitch()
         currentDrawing = name
         applyLoaded("", false)
         lastJson = ""
@@ -215,7 +213,10 @@ FocusScope {
         if (!host || name === currentDrawing)
             return
         var oldPath = drawingPath(currentDrawing)
+        flushBeforeSwitch()
         currentDrawing = name
+        // nothing of the new name is on disk yet, so the save must write it
+        lastJson = ""
         dirty = true
         saveNow()
         host.removeFile(oldPath)
@@ -236,9 +237,26 @@ FocusScope {
     // Saves only real local changes, and never over a newer version on disk: if the
     // file changed since we last read or wrote it (an agent or another pad edited
     // it), that version is loaded instead.
+    //
+    // Hosts read and write asynchronously, so saves run one at a time ('saving'), the
+    // pad counts as saved only once the write is confirmed, and a save that cannot run
+    // now is retried rather than dropped (otherwise 'dirty' could stay set with no save
+    // coming, which also blocks reloading outside changes).
+    property bool saving: false
+    property bool saveAgain: false
+
     function saveNow() {
-        if (!host || loading)
+        if (!host)
             return
+        if (loading) {
+            if (dirty)
+                saveTimer.restart()
+            return
+        }
+        if (saving) {
+            saveAgain = true
+            return
+        }
         var json = Core.stringifyDoc(ed.doc)
         if (json === lastJson) {
             dirty = false
@@ -246,24 +264,79 @@ FocusScope {
         }
         var name = currentDrawing
         var expected = lastJson
+        saving = true
         host.readFile(drawingPath(name), function (disk) {
-            if (name !== currentDrawing)
-                return
-            if (disk && disk !== expected && disk !== json) {
+            // switched drawings meanwhile: still save the edits to the drawing they belong to
+            var current = name === currentDrawing
+            if (current && disk && disk !== expected && disk !== json) {
+                finishSave()
                 lastJson = disk
                 applyLoaded(disk, true)
                 showStatus("Reloaded: this drawing was changed outside the pad")
                 return
             }
-            lastJson = json
-            dirty = false
-            host.writeFile(drawingPath(name), json, function (ok) {
+            // replace the file only if it still holds what we read: an outside write that
+            // lands between the read and this write is never overwritten
+            host.writeFile(drawingPath(name), json, function (ok, reason) {
+                if (reason === "changed") {
+                    finishSave()
+                    if (current && name === currentDrawing)
+                        reloadAfterConflict(name)
+                    return
+                }
                 if (!ok)
                     showStatus("Could not save " + name)
-            })
-            if (drawings.indexOf(name) < 0)
-                refreshDrawings()
+                if (current && name === currentDrawing && ok) {
+                    lastJson = json
+                    if (Core.stringifyDoc(ed.doc) === json)
+                        dirty = false
+                }
+                finishSave()
+                if (drawings.indexOf(name) < 0)
+                    refreshDrawings()
+            }, disk || "")
         })
+    }
+
+    function reloadAfterConflict(name) {
+        host.readFile(drawingPath(name), function (disk) {
+            if (name !== currentDrawing || !disk)
+                return
+            lastJson = disk
+            applyLoaded(disk, true)
+            showStatus("Reloaded: this drawing was changed outside the pad")
+        })
+    }
+
+    // Edits to a drawing we are switching away from while a save is running; written
+    // to that drawing as soon as the running save finishes (writes never overlap).
+    property var pendingFlush: null
+
+    function flushBeforeSwitch() {
+        if (!host || !dirty)
+            return
+        if (saving)
+            pendingFlush = {name: currentDrawing, json: Core.stringifyDoc(ed.doc)}
+        else
+            saveNow()
+    }
+
+    function finishSave() {
+        if (pendingFlush) {
+            var flush = pendingFlush
+            pendingFlush = null
+            host.writeFile(drawingPath(flush.name), flush.json, function (ok) {
+                if (!ok)
+                    showStatus("Could not save " + flush.name)
+                finishSave()
+            })
+            return
+        }
+        saving = false
+        if (saveAgain || dirty) {
+            saveAgain = false
+            saveTimer.restart()
+        }
     }
 
     Timer {
@@ -290,7 +363,7 @@ FocusScope {
     // 'done' (optional) runs after the check, whether or not anything was reloaded.
     function checkDisk(done) {
         var finish = done || function () {}
-        if (!host || loading || dirty) {
+        if (!host || loading || dirty || saving) {
             finish()
             return
         }
@@ -557,6 +630,8 @@ FocusScope {
             snap: ed.snapToGrid,
             theme: paperMode,
             visible: pad.visible,
+            // unsaved local edits and what is holding them (an agent can wait or retry)
+            unsaved: dirty || saving,
             time: Date.now()
         }
         host.writeFile(drawpadDir + "/state.json", JSON.stringify(state), function () {})

@@ -11,7 +11,7 @@ import St from 'gi://St';
 
 import * as Slider from 'resource:///org/gnome/shell/ui/slider.js';
 
-import {CATALOG, Editor, SHORTCUTS, TEMPLATES} from './core/index.mjs';
+import {CATALOG, Editor, SHORTCUTS, TEMPLATES, gridSpacing} from './core/index.mjs';
 import {Glyph, ShapePreview, font, paintOps, rgba, vbox} from './widgets.js';
 
 const ACCENT = [0.21, 0.52, 0.89, 1];
@@ -73,8 +73,25 @@ async function readText(path) {
     return bytes === null ? null : new TextDecoder().decode(bytes);
 }
 
+// Reads text plus the file's entity tag, which writeText() can use to replace the
+// file only if it is still that version. Missing file: {text: null, etag: null}.
+function readVersion(path) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).load_contents_async(null, (file, res) => {
+            try {
+                const [, bytes, etag] = file.load_contents_finish(res);
+                resolve({text: new TextDecoder().decode(bytes), etag});
+            } catch {
+                resolve({text: null, etag: null});
+            }
+        });
+    });
+}
+
 // Atomic (GIO writes a temporary file and renames it); creates the folder first.
-function writeBytes(path, bytes) {
+// With an etag, GIO refuses to replace a file that changed since it was read: the
+// promise then resolves to 'changed'. Otherwise it resolves to true or false.
+function writeBytes(path, bytes, etag = null) {
     return new Promise(resolve => {
         const file = Gio.File.new_for_path(path);
         try {
@@ -84,7 +101,7 @@ function writeBytes(path, bytes) {
         }
         file.replace_contents_bytes_async(
             new GLib.Bytes(bytes),
-            null,
+            etag,
             false,
             Gio.FileCreateFlags.REPLACE_DESTINATION,
             null,
@@ -92,16 +109,18 @@ function writeBytes(path, bytes) {
                 try {
                     f.replace_contents_finish(res);
                     resolve(true);
-                } catch {
-                    resolve(false);
+                } catch (error) {
+                    resolve(
+                        error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.WRONG_ETAG) ? 'changed' : false
+                    );
                 }
             }
         );
     });
 }
 
-function writeText(path, text) {
-    return writeBytes(path, new TextEncoder().encode(text));
+function writeText(path, text, etag = null) {
+    return writeBytes(path, new TextEncoder().encode(text), etag);
 }
 
 function removeFile(path) {
@@ -1164,10 +1183,25 @@ export const DrawPad = GObject.registerClass(
             cr.setSourceRGBA(...theme.paper);
             cr.paint();
             const view = this._editor.page.view;
+            if (this._settings.get_boolean('show-grid')) this._paintGrid(cr, view, theme);
             cr.scale(view.zoom, view.zoom);
             cr.translate(-view.x, -view.y);
-            paintOps(cr, this._editor.render(theme, {grid: this._settings.get_boolean('show-grid')}));
+            paintOps(cr, this._editor.render(theme, {grid: false}));
             cr.$dispose();
+        }
+
+        // One rectangle per dot in screen pixels: far fewer calls than the core's grid path.
+        _paintGrid(cr, view, theme) {
+            const cell = gridSpacing(this._editor.gridSize, view.zoom) * view.zoom;
+            const dot = cell >= 24 ? 2 : 1.5;
+            const startX = (((-view.x * view.zoom) % cell) + cell) % cell;
+            const startY = (((-view.y * view.zoom) % cell) + cell) % cell;
+            for (let x = startX; x < this._size.width; x += cell) {
+                for (let y = startY; y < this._size.height; y += cell)
+                    cr.rectangle(Math.round(x) - dot / 2, Math.round(y) - dot / 2, dot, dot);
+            }
+            cr.setSourceRGBA(theme.ink[0], theme.ink[1], theme.ink[2], 0.1);
+            cr.fill();
         }
 
         // ---- input
@@ -1432,7 +1466,7 @@ export const DrawPad = GObject.registerClass(
 
         async _openDrawing(name, page) {
             this._commitText();
-            if (this._dirty) await this._saveNow();
+            await this._saveBeforeSwitch();
             this._settings.set_string('current-drawing', name);
             this._lastJson = '';
             const content = await readText(this._path(name));
@@ -1462,7 +1496,7 @@ export const DrawPad = GObject.registerClass(
                 return;
             }
             this._commitText();
-            if (this._dirty) await this._saveNow();
+            await this._saveBeforeSwitch();
             this._settings.set_string('current-drawing', name);
             this._applyLoaded('', false);
             this._lastJson = '';
@@ -1473,11 +1507,14 @@ export const DrawPad = GObject.registerClass(
         async _renameDrawing(name) {
             const old = this._name();
             if (name === old) return;
+            await this._saveBeforeSwitch();
             this._settings.set_string('current-drawing', name);
             this._lastJson = '';
             this._dirty = true;
             await this._saveNow();
-            await removeFile(this._path(old));
+            // only drop the old file once the drawing is safely under its new name
+            if ((await readText(this._path(name))) !== null) await removeFile(this._path(old));
+            else this._flash(`Could not rename to ${name}`);
         }
 
         async _deleteDrawing() {
@@ -1497,9 +1534,19 @@ export const DrawPad = GObject.registerClass(
 
         // Saves only real local changes, and never over a newer version on disk: if the
         // file changed since we last read or wrote it (an agent or another pad edited it),
-        // that version is loaded instead.
+        // that version is loaded instead. Saves run one at a time, the write is conditional
+        // on the version just read (GIO etag), the pad counts as saved only once the write
+        // succeeded, and edits are always saved to the drawing they were made in.
         async _saveNow() {
-            if (this._loading || this._disposed) return;
+            if (this._disposed) return;
+            if (this._loading) {
+                if (this._dirty) this._queueSave();
+                return;
+            }
+            if (this._saving) {
+                this._saveAgain = true;
+                return;
+            }
             this._cancel('save');
             const json = this._editor.toJSON();
             if (json === this._lastJson) {
@@ -1508,21 +1555,60 @@ export const DrawPad = GObject.registerClass(
             }
             const name = this._name();
             const expected = this._lastJson;
-            const disk = await readText(this._path(name));
-            if (this._disposed || name !== this._name()) return;
-            if (disk && disk !== expected && disk !== json) {
-                this._lastJson = disk;
-                this._applyLoaded(disk, true);
-                this._flash('Reloaded: this drawing was changed outside the pad');
-                return;
+            this._saving = true;
+            let done;
+            this._saveDone = new Promise(resolve => (done = resolve));
+            try {
+                const disk = await readVersion(this._path(name));
+                if (this._disposed) return;
+                const current = name === this._name();
+                if (current && disk.text && disk.text !== expected && disk.text !== json) {
+                    this._lastJson = disk.text;
+                    this._applyLoaded(disk.text, true);
+                    this._flash('Reloaded: this drawing was changed outside the pad');
+                    return;
+                }
+                // Check again right before writing: the etag alone cannot tell apart two
+                // writes within one filesystem timestamp tick.
+                const again = await readText(this._path(name));
+                if (this._disposed) return;
+                const written =
+                    again !== disk.text ? 'changed' : await writeText(this._path(name), json, disk.etag);
+                if (this._disposed) return;
+                if (written === 'changed') {
+                    if (name === this._name()) await this._reloadAfterConflict(name);
+                } else if (!written) {
+                    this._flash(`Could not save ${name}`);
+                } else if (name === this._name()) {
+                    this._lastJson = json;
+                    if (this._editor.toJSON() === json) this._dirty = false;
+                }
+            } finally {
+                this._saving = false;
+                done();
+                if (!this._disposed && (this._saveAgain || this._dirty)) {
+                    this._saveAgain = false;
+                    this._queueSave();
+                }
             }
-            this._lastJson = json;
-            this._dirty = false;
-            if (!(await writeText(this._path(name), json))) this._flash(`Could not save ${name}`);
+        }
+
+        async _reloadAfterConflict(name) {
+            const disk = await readText(this._path(name));
+            if (this._disposed || name !== this._name() || !disk) return;
+            this._lastJson = disk;
+            this._applyLoaded(disk, true);
+            this._flash('Reloaded: this drawing was changed outside the pad');
+        }
+
+        // Before switching drawings: let a running save finish, then save what is left.
+        async _saveBeforeSwitch() {
+            if (this._saving) await this._saveDone;
+            if (this._dirty) await this._saveNow();
         }
 
         async _checkDisk() {
-            if (this._loading || this._dirty || this._disposed) return;
+            if (this._loading || this._dirty || this._saving || this._disposed) return;
             const name = this._name();
             const disk = await readText(this._path(name));
             if (this._disposed || !disk || name !== this._name() || disk === this._lastJson) return;
