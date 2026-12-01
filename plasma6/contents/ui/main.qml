@@ -1,42 +1,55 @@
-import QtQuick
-import QtQuick.Layouts
-import QtCore
-import org.kde.plasma.plasmoid
-import org.kde.plasma.core as PlasmaCore
-import org.kde.kirigami as Kirigami
+import QtQuick 2.15
+import QtQuick.Layouts 1.15
+import org.kde.plasma.plasmoid 2.0
+import org.kde.kirigami 2.20 as Kirigami
+import "shared/qml" as Shared
 
-PlasmoidItem {
+Item {
     id: root
 
-    // bundled so the panel icon works even when only the widget is installed (e.g. from the KDE Store)
     Plasmoid.icon: Qt.resolvedUrl("../icons/drawpad.svg")
-    toolTipMainText: i18n("Draw Pad")
-    toolTipSubText: i18n("Sketch a system design")
-    hideOnWindowDeactivate: !Plasmoid.configuration.pinned
+    Plasmoid.toolTipMainText: i18n("Draw Pad")
+    Plasmoid.toolTipSubText: i18n("Sketch a system design")
+    Plasmoid.hideOnWindowDeactivate: !plasmoid.configuration.pinned
 
-    fullRepresentation: DrawPad {
+    HostPlasma6 {
+        id: hostService
+    }
+
+    Plasmoid.fullRepresentation: Shared.DrawPad {
         Layout.minimumWidth: Kirigami.Units.gridUnit * 24
         Layout.minimumHeight: Kirigami.Units.gridUnit * 18
         Layout.preferredWidth: Kirigami.Units.gridUnit * 48
         Layout.preferredHeight: Kirigami.Units.gridUnit * 34
 
-        Kirigami.Theme.colorSet: Kirigami.Theme.View
-        Kirigami.Theme.inherit: false
-        inkColor: Kirigami.Theme.textColor
-        paperColor: Kirigami.Theme.backgroundColor
+        host: hostService
+
+        inkColor: Kirigami.Theme.viewTextColor
+        paperColor: Kirigami.Theme.viewBackgroundColor
         accentColor: Kirigami.Theme.highlightColor
         uiTextColor: Kirigami.Theme.textColor
         fontFamily: Kirigami.Theme.defaultFont.family
-        exportDir: decodeURIComponent(StandardPaths.writableLocation(StandardPaths.PicturesLocation).toString().replace(/^file:\/\//, ""))
 
         showPinButton: true
-        pinned: Plasmoid.configuration.pinned
-        showGrid: Plasmoid.configuration.showGrid
+        pinned: plasmoid.configuration.pinned
+        showGrid: plasmoid.configuration.showGrid
 
-        onPinToggled: Plasmoid.configuration.pinned = !Plasmoid.configuration.pinned
-        onGridToggled: on => Plasmoid.configuration.showGrid = on
-        onPersist: json => Plasmoid.configuration.shapesJson = json
+        currentDrawing: plasmoid.configuration.currentDrawing || "My drawing"
 
-        Component.onCompleted: load(Plasmoid.configuration.shapesJson)
+        onPinToggled: plasmoid.configuration.pinned = !plasmoid.configuration.pinned
+        onGridToggled: plasmoid.configuration.showGrid = on
+
+        Component.onCompleted: {
+            if (plasmoid.configuration.shapesJson) {
+                var json = plasmoid.configuration.shapesJson
+                hostService.writeFile(hostService.dataDir + "/drawpad/drawings/My drawing.drawpad", json, function() {
+                    plasmoid.configuration.shapesJson = ""
+                })
+            }
+        }
+
+        onCurrentDrawingChanged: {
+            plasmoid.configuration.currentDrawing = currentDrawing
+        }
     }
 }

@@ -55,6 +55,14 @@ Canvas {
             poly(ctx, [6, 3, 6, 18, 10, 14, 13, 20, 15.5, 19, 12.5, 13, 18, 13], true)
             ctx.stroke()
             break
+        case "hand":
+            poly(ctx, [11, 10, 11, 3, 14, 3, 14, 10], false)
+            ctx.stroke()
+            poly(ctx, [14, 10, 14, 5, 17, 5, 17, 11], false)
+            ctx.stroke()
+            poly(ctx, [17, 11, 17, 7, 20, 7, 20, 14, 16, 20, 9, 20, 6, 14, 8, 10, 11, 13], false)
+            ctx.stroke()
+            break
         case "pen":
             ctx.beginPath()
             ctx.moveTo(3, 17)
@@ -98,6 +106,32 @@ Canvas {
             halfEllipse(ctx, 11, 16, 7, 2.5, 0, Math.PI)
             ctx.stroke()
             break
+        case "note":
+            poly(ctx, [4, 4, 14, 4, 18, 8, 18, 18, 4, 18], true)
+            ctx.stroke()
+            poly(ctx, [14, 4, 14, 8, 18, 8], false)
+            ctx.stroke()
+            break
+        case "frame":
+            ctx.beginPath()
+            ctx.setLineDash([3, 2])
+            ctx.rect(3, 3, 16, 16)
+            ctx.stroke()
+            ctx.setLineDash([])
+            poly(ctx, [3, 8, 10, 8, 10, 3], false)
+            ctx.stroke()
+            break
+        case "shapes":
+            poly(ctx, [4, 4, 10, 4, 10, 10, 4, 10], true)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.arc(15, 7, 3, 0, Math.PI * 2)
+            ctx.stroke()
+            poly(ctx, [7, 12, 11, 18, 3, 18], true)
+            ctx.stroke()
+            poly(ctx, [14, 14, 18, 14, 16, 18], true)
+            ctx.fill()
+            break
         case "text":
             poly(ctx, [5, 6, 5, 4, 17, 4, 17, 6], false)
             ctx.stroke()
@@ -127,6 +161,14 @@ Canvas {
             ctx.lineTo(8, 18)
             ctx.stroke()
             poly(ctx, [9, 5, 5, 9, 9, 13], false)
+            ctx.stroke()
+            break
+        case "menu":
+            poly(ctx, [4, 6, 18, 6], false)
+            ctx.stroke()
+            poly(ctx, [4, 11, 18, 11], false)
+            ctx.stroke()
+            poly(ctx, [4, 16, 18, 16], false)
             ctx.stroke()
             break
         case "clear":

@@ -4,6 +4,9 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
+    <entry name="currentDrawing" type="String">
+      <default>My drawing</default>
+    </entry>
     <entry name="shapesJson" type="String">
       <default>[]</default>
     </entry>
