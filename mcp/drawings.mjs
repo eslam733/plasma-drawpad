@@ -16,7 +16,7 @@ export function validateName(name) {
     return name;
 }
 
-function drawingFile(name) {
+export function drawingFile(name) {
     validateName(name);
     return join(drawingsFolder(), name + '.drawpad');
 }

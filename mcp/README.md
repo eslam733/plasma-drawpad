@@ -34,6 +34,67 @@ command = "node"
 args = ["/abs/path/mcp/server.mjs"]
 ```
 
-Tools are `list_drawings`, `list_shapes`, `get_drawing`, `create_drawing`, `draw_mermaid`, `add_items`, `update_items`, `delete_items`, `export_drawing`, `open_in_drawpad`, and `delete_drawing`.
+## Tools
+
+Drawings
+
+- `list_drawings` — list saved drawings with page, item, and modified-time summaries.
+- `list_shapes` — list shape guidance, connector options, and templates.
+- `get_drawing` — inspect compact page items plus Mermaid.
+- `create_drawing` — create an empty, Mermaid, or template drawing.
+- `draw_mermaid` — quickly replace or append a laid-out diagram.
+- `add_items` — add precisely placed boxes and connectors.
+- `update_items` — apply partial item updates.
+- `delete_items` — delete item IDs and free connected endpoints.
+- `delete_drawing` — remove a saved drawing.
+
+Editing
+
+- `run_command` — call any exact shared Editor command.
+- `select_items` — set, clear, or select all persistent items.
+- `move_items` — move selected items by a relative delta.
+- `resize_items` — resize selected boxes by dimensions or scale.
+- `rotate_items` — rotate selected items by relative degrees.
+- `set_style` — apply partial visual styling.
+- `set_connector` — set route/heads or rebind endpoints by ID/text.
+- `arrange_items` — change front/back z-order.
+- `align_items` — align selected items.
+- `distribute_items` — distribute selected items horizontally or vertically.
+- `group_items` / `ungroup_items` — manage item groups.
+- `lock_items` / `unlock_items` — protect or release items.
+- `duplicate_items` — duplicate selected items with remapped IDs.
+- `set_text` — replace item text, including multiline text.
+- `undo` / `redo` — traverse Editor history by step count.
+- `clear_page` — empty the current page as one undoable change.
+
+Pages
+
+- `list_pages` — list page indices, names, and item counts.
+- `add_page` — add and switch to a named page.
+- `rename_page` — rename a page by index.
+- `delete_page` — delete a page while retaining at least one.
+- `move_page` — reorder pages.
+- `switch_page` — select the current page.
+
+Content
+
+- `apply_template` — insert a built-in architecture template.
+- `insert_image` — insert PNG/JPEG/SVG from a path or base64 data.
+- `import_drawing` — replace a drawing from `.drawpad` JSON or `.mmd` Mermaid.
+- `find_items` — find item IDs by text substring or exact type.
+
+Export
+
+- `export_drawing` — return PNG image content, SVG, Mermaid, or JSON; supports selection-only and transparent output.
+
+Live pad
+
+- `pad_state` — read fresh host state or report that Draw Pad is not running.
+- `pad_command` — send one editor/UI command through the live control queue.
+- `pad_show` — show the running host and optionally open a drawing/page.
+
+## How agents should draw
+
+Use `draw_mermaid` for a first version, then `export_drawing` as PNG to look at the result. Refine it with `find_items` followed by precise `set_style`, `move_items`, and `align_items` calls. Use `select_items` when several later edits share a selection.
 
 Run locally with `npm start`; test with `npm test`.

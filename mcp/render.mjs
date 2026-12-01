@@ -7,16 +7,16 @@ export function themeFor(dark) {
     return dark ? DARK_THEME : LIGHT_THEME;
 }
 
-export function renderSvg(editor, dark = false) {
+export function renderSvg(editor, dark = false, options = {}) {
     return editor.command('exportSVG', {
-        selectionOnly: false,
-        transparent: false,
+        selectionOnly: !!options.selectionOnly,
+        transparent: !!options.transparent,
         theme: themeFor(dark),
     });
 }
 
-export function renderPng(editor, dark = false) {
-    const svg = renderSvg(editor, dark);
+export function renderPng(editor, dark = false, options = {}) {
+    const svg = renderSvg(editor, dark, options);
     const image = new Resvg(svg, {font: {loadSystemFonts: true}}).render();
     return image.asPng();
 }

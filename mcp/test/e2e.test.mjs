@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -20,7 +20,11 @@ test('serves every Draw Pad tool over stdio', async () => {
         await client.connect(transport);
         const call = async (name, args = {}) => {
             const response = await client.callTool({name, arguments: args});
-            assert.equal(response.isError, undefined, `${name} returned an MCP error`);
+            assert.equal(
+                response.isError,
+                undefined,
+                `${name} returned an MCP error: ${JSON.stringify(response)}`
+            );
             return response;
         };
         await call('list_drawings');
@@ -36,7 +40,46 @@ test('serves every Draw Pad tool over stdio', async () => {
         const drawing = await call('get_drawing', {name: 'E2E'});
         const summary = JSON.parse(drawing.content[0].text);
         const id = summary.items.find(item => item.text === 'Worker').id;
+        const boxIds = summary.items.filter(item => item.type !== 'connector').map(item => item.id);
+        const connectorId = summary.items.find(item => item.type === 'connector').id;
+        await call('run_command', {name: 'E2E', command: 'selectAll'});
+        await call('select_items', {name: 'E2E', ids: [id]});
+        await call('move_items', {name: 'E2E', ids: [id], dx: 4, dy: 4});
+        await call('resize_items', {name: 'E2E', ids: [id], scale: 1.05});
+        await call('rotate_items', {name: 'E2E', ids: [id], degrees: 10});
+        await call('set_style', {name: 'E2E', ids: [id], style: {bold: true}});
+        await call('set_connector', {name: 'E2E', ids: [connectorId], route: 'elbow'});
+        await call('arrange_items', {name: 'E2E', ids: [id], order: 'front'});
+        await call('align_items', {name: 'E2E', ids: boxIds, edge: 'left'});
+        await call('distribute_items', {name: 'E2E', ids: [...boxIds, connectorId], axis: 'h'});
+        await call('group_items', {name: 'E2E', ids: boxIds});
+        await call('ungroup_items', {name: 'E2E', ids: boxIds});
+        await call('lock_items', {name: 'E2E', ids: [id]});
+        await call('unlock_items', {name: 'E2E', ids: [id]});
+        await call('duplicate_items', {name: 'E2E', ids: [id]});
+        await call('set_text', {name: 'E2E', id, text: 'Updated\nworker'});
+        await call('undo', {name: 'E2E'});
+        await call('redo', {name: 'E2E'});
+        await call('find_items', {name: 'E2E', query: 'updated'});
         await call('update_items', {name: 'E2E', updates: [{id, text: 'Updated'}]});
+        await call('delete_items', {name: 'E2E', ids: [id]});
+        await call('list_pages', {name: 'E2E'});
+        await call('add_page', {name: 'E2E', pageName: 'Second'});
+        await call('rename_page', {name: 'E2E', index: 1, pageName: 'Renamed'});
+        await call('switch_page', {name: 'E2E', index: 0});
+        await call('move_page', {name: 'E2E', from: 1, to: 0});
+        await call('switch_page', {name: 'E2E', index: 1});
+        await call('delete_page', {name: 'E2E', index: 1});
+        await call('apply_template', {name: 'E2E', template: 'cqrs'});
+        await call('insert_image', {
+            name: 'E2E',
+            base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+            mime: 'image/png',
+        });
+        const importFile = join(dataHome, 'import.mmd');
+        await writeFile(importFile, 'flowchart LR\nX[Imported] --> Y[Target]');
+        await call('import_drawing', {name: 'E2E', path: importFile});
+        await call('export_drawing', {name: 'E2E', format: 'json', selectionOnly: true, transparent: true});
         const png = await call('export_drawing', {name: 'E2E', format: 'png'});
         const image = png.content.find(entry => entry.type === 'image');
         assert.equal(image.mimeType, 'image/png');
@@ -46,8 +89,15 @@ test('serves every Draw Pad tool over stdio', async () => {
         );
         await call('export_drawing', {name: 'E2E', format: 'svg'});
         await call('export_drawing', {name: 'E2E', format: 'mermaid'});
+        await call('clear_page', {name: 'E2E'});
         await call('open_in_drawpad', {name: 'E2E'});
-        await call('delete_items', {name: 'E2E', ids: [id]});
+        await call('pad_state');
+        const expectedNotRunning = async (name, args) => {
+            const response = await client.callTool({name, arguments: args});
+            assert.equal(response.isError, true, `${name} should report no running host`);
+        };
+        await expectedNotRunning('pad_command', {kind: 'ui', command: 'ping'});
+        await expectedNotRunning('pad_show', {drawing: 'E2E'});
         await call('delete_drawing', {name: 'E2E'});
     } finally {
         await client.close();

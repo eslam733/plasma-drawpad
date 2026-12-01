@@ -12,6 +12,38 @@ import {
     getDrawingTool,
     listDrawingsTool,
     listShapesTool,
+    runCommandTool,
+    selectItemsTool,
+    moveItemsTool,
+    resizeItemsTool,
+    rotateItemsTool,
+    setStyleTool,
+    setConnectorTool,
+    arrangeItemsTool,
+    alignItemsTool,
+    distributeItemsTool,
+    groupItemsTool,
+    ungroupItemsTool,
+    lockItemsTool,
+    unlockItemsTool,
+    duplicateItemsTool,
+    setTextTool,
+    undoTool,
+    redoTool,
+    clearPageTool,
+    listPagesTool,
+    addPageTool,
+    renamePageTool,
+    deletePageTool,
+    movePageTool,
+    switchPageTool,
+    applyTemplateTool,
+    insertImageTool,
+    importDrawingTool,
+    findItemsTool,
+    padStateTool,
+    padCommandTool,
+    padShowTool,
     openInDrawpadTool,
     updateItemsTool,
 } from './tools.mjs';
@@ -124,7 +156,7 @@ register(
     'Use this to export a diagram; choose PNG to check the result visually, SVG for vector output, or Mermaid for editable text.',
     {
         name,
-        format: z.enum(['png', 'svg', 'mermaid']),
+        format: z.enum(['png', 'svg', 'mermaid', 'json']),
         page,
         path: z.string().optional(),
         dark: z.boolean().optional(),
@@ -144,6 +176,255 @@ register(
     'Use this to permanently remove a saved drawing by name.',
     {name},
     deleteDrawingTool
+);
+
+const ids = z.array(z.string()).optional();
+const editPage = {name, page};
+register(
+    server,
+    'run_command',
+    'Use as an escape hatch when you need any exact Editor command; returns its command value.',
+    {name, command: z.string(), arg: z.any().optional(), page},
+    runCommandTool
+);
+register(
+    server,
+    'select_items',
+    'Use to set the persistent selection for subsequent editing tools; select explicit IDs, all items, or none.',
+    {name, ids, all: z.boolean().optional(), none: z.boolean().optional(), page},
+    selectItemsTool
+);
+register(
+    server,
+    'move_items',
+    'Use for precise relative movement; omitted ids use the current selection and returns the selected IDs.',
+    {...editPage, ids, dx: z.number(), dy: z.number()},
+    moveItemsTool
+);
+register(
+    server,
+    'resize_items',
+    'Use to resize selected boxes by width/height or scale; keep-aspect shapes remain proportional.',
+    {
+        ...editPage,
+        ids,
+        w: z.number().positive().optional(),
+        h: z.number().positive().optional(),
+        scale: z.number().positive().optional(),
+    },
+    resizeItemsTool
+);
+register(
+    server,
+    'rotate_items',
+    'Use for relative rotation in degrees; omitted ids use the current selection.',
+    {...editPage, ids, degrees: z.number()},
+    rotateItemsTool
+);
+register(
+    server,
+    'set_style',
+    'Use to apply partial visual style such as stroke, fill, width, dash, opacity, font, or alignment.',
+    {...editPage, ids, style: z.object({}).passthrough()},
+    setStyleTool
+);
+register(
+    server,
+    'set_connector',
+    'Use to change connector routing/heads or rebind endpoints by item ID or box text.',
+    {
+        ...editPage,
+        ids,
+        route: z.enum(['straight', 'elbow', 'curved']).optional(),
+        startHead: z.enum(['none', 'arrow', 'dot', 'diamond']).optional(),
+        endHead: z.enum(['none', 'arrow', 'dot', 'diamond']).optional(),
+        from: z.string().optional(),
+        to: z.string().optional(),
+    },
+    setConnectorTool
+);
+register(
+    server,
+    'arrange_items',
+    'Use to change z-order of selected items: front, back, forward, or backward.',
+    {...editPage, ids, order: z.enum(['front', 'back', 'forward', 'backward'])},
+    arrangeItemsTool
+);
+register(
+    server,
+    'align_items',
+    'Use to align selected boxes by left, center, right, top, middle, or bottom.',
+    {...editPage, ids, edge: z.enum(['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'])},
+    alignItemsTool
+);
+register(
+    server,
+    'distribute_items',
+    'Use to evenly distribute three or more selected boxes horizontally or vertically.',
+    {...editPage, ids, axis: z.enum(['h', 'v'])},
+    distributeItemsTool
+);
+register(
+    server,
+    'group_items',
+    'Use to group the current or supplied selection so it moves together.',
+    {...editPage, ids},
+    groupItemsTool
+);
+register(
+    server,
+    'ungroup_items',
+    'Use to remove grouping from the current or supplied selection.',
+    {...editPage, ids},
+    ungroupItemsTool
+);
+register(
+    server,
+    'lock_items',
+    'Use to protect selected items from movement and deletion.',
+    {...editPage, ids},
+    lockItemsTool
+);
+register(
+    server,
+    'unlock_items',
+    'Use to make selected items editable again.',
+    {...editPage, ids},
+    unlockItemsTool
+);
+register(
+    server,
+    'duplicate_items',
+    'Use to duplicate the current or supplied selection with the Editor offset and new IDs.',
+    {...editPage, ids},
+    duplicateItemsTool
+);
+register(
+    server,
+    'set_text',
+    'Use to replace an item label; multiline text is supported.',
+    {name, id: z.string(), text: z.string(), page},
+    setTextTool
+);
+register(
+    server,
+    'undo',
+    'Use to undo one or more recent Editor changes while preserving in-memory history.',
+    {name, steps: z.number().int().positive().max(100).optional(), page},
+    undoTool
+);
+register(
+    server,
+    'redo',
+    'Use to redo one or more undone Editor changes.',
+    {name, steps: z.number().int().positive().max(100).optional(), page},
+    redoTool
+);
+register(
+    server,
+    'clear_page',
+    'Use to empty a page as one undoable Editor change.',
+    {name, page},
+    clearPageTool
+);
+register(
+    server,
+    'list_pages',
+    'Use to inspect page names, indices, and item counts before page operations.',
+    {name},
+    listPagesTool
+);
+register(
+    server,
+    'add_page',
+    'Use to add a named page and switch to it.',
+    {name, pageName: z.string().optional()},
+    addPageTool
+);
+register(
+    server,
+    'rename_page',
+    'Use to rename a page by index.',
+    {name, index: z.number().int().nonnegative(), pageName: z.string()},
+    renamePageTool
+);
+register(
+    server,
+    'delete_page',
+    'Use to delete a page; the Editor always keeps at least one page.',
+    {name, index: z.number().int().nonnegative()},
+    deletePageTool
+);
+register(
+    server,
+    'move_page',
+    'Use to reorder a page from one index to another.',
+    {name, from: z.number().int().nonnegative(), to: z.number().int().nonnegative()},
+    movePageTool
+);
+register(
+    server,
+    'switch_page',
+    'Use to make a page current for subsequent editing.',
+    {name, index: z.number().int().nonnegative()},
+    switchPageTool
+);
+register(
+    server,
+    'apply_template',
+    'Use to insert a complete architecture template such as three-tier, microservices, event-driven, or cqrs.',
+    {name, template: z.string(), page},
+    applyTemplateTool
+);
+register(
+    server,
+    'insert_image',
+    'Use to add a PNG, JPEG, or SVG image from a path or base64; SVG is rasterized and image dimensions are detected.',
+    {
+        name,
+        path: z.string().optional(),
+        base64: z.string().optional(),
+        mime: z.string().optional(),
+        w: z.number().positive().optional(),
+        page,
+    },
+    insertImageTool
+);
+register(
+    server,
+    'import_drawing',
+    'Use to replace a drawing from a .drawpad JSON file or .mmd Mermaid file.',
+    {name, path: z.string()},
+    importDrawingTool
+);
+register(
+    server,
+    'find_items',
+    'Use to find item IDs by case-insensitive text substring or exact shape type before precise edits.',
+    {name, query: z.string().optional(), type: z.string().optional(), page},
+    findItemsTool
+);
+
+register(
+    server,
+    'pad_state',
+    'Use to inspect the live Draw Pad host; stale state is ping-checked and otherwise reported as not running.',
+    {},
+    padStateTool
+);
+register(
+    server,
+    'pad_command',
+    'Use to send one editor or UI command to the running Draw Pad host and receive its result.',
+    {kind: z.enum(['editor', 'ui']), command: z.string(), arg: z.any().optional()},
+    padCommandTool
+);
+register(
+    server,
+    'pad_show',
+    'Use to show the running Draw Pad host, optionally opening a drawing and page.',
+    {drawing: z.string().optional(), page: z.number().int().nonnegative().optional()},
+    padShowTool
 );
 
 const transport = new StdioServerTransport();
