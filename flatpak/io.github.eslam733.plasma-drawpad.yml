@@ -1,4 +1,4 @@
-id: io.github.eslam733.DrawPad
+id: io.github.eslam733.plasma-drawpad
 runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk

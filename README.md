@@ -22,7 +22,7 @@ You can also grab a `.plasmoid` file from [Releases](https://github.com/eslam733
 
 ### Any desktop (GNOME, KDE, …)
 
-A standalone app with the same canvas is built from this repo with CMake and Qt 6, and packaged as a Flatpak (`flatpak/io.github.eslam733.DrawPad.yml`).
+A standalone app with the same canvas is built from this repo with CMake and Qt 6, and packaged as a Flatpak (`flatpak/io.github.eslam733.plasma-drawpad.yml`).
 
 ## Tools
 

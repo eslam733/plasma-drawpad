@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.eslam733.DrawPad</id>
+  <id>io.github.eslam733.plasma-drawpad</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-2.0-or-later</project_license>
   <name>Draw Pad</name>
@@ -22,7 +22,7 @@
       <li>Your drawing is saved automatically</li>
     </ul>
   </description>
-  <launchable type="desktop-id">io.github.eslam733.DrawPad.desktop</launchable>
+  <launchable type="desktop-id">io.github.eslam733.plasma-drawpad.desktop</launchable>
   <provides>
     <binary>drawpad</binary>
   </provides>
