@@ -308,3 +308,50 @@ dashes, `<text>` with `<tspan>` per line (font-family sans-serif, weight, `text-
   (and, where the host can, an image, sent to `insertImage`). Copy PNG puts image/png on the clipboard.
 - Drawings: a list of named documents kept in host settings; hosts store `{current, drawings: [{name, json}]}`.
 - Files: Save/Open `.drawpad` JSON, export PNG/SVG/Mermaid to `~/Pictures` / `~/Documents/Draw Pad`.
+
+## MCP server (`mcp/`)
+
+Lets Claude and any other MCP client (Claude Code, Claude Desktop, Cursor, Codex) create and
+edit Draw Pad diagrams. It runs on Node 20+ and imports the same shared core, so agents get the
+same shapes, connectors, Mermaid import, layout and SVG as the pad.
+
+### Drawings folder (shared with the hosts)
+
+- Folder: `$XDG_DATA_HOME/drawpad/drawings/` (default `~/.local/share/drawpad/drawings/`),
+  one `<name>.drawpad` file per drawing, containing the v2 Doc JSON. Names: 1 to 64 chars of
+  letters, digits, space, `-`, `_`; the file name is the name.
+- Writes are atomic (write `<name>.drawpad.tmp`, then rename).
+- `$XDG_DATA_HOME/drawpad/open-request.json` = `{"name": "...", "page": 0, "time": <ms>}`:
+  written by the MCP `open_in_drawpad` tool. Hosts watch it and switch to that drawing (and open
+  their popup/window if they can).
+- **Hosts** (Plasma, GNOME, app) list the drawings in this folder in their Drawings menu, watch
+  the folder, and reload the open drawing when its file changes on disk (unless the user is in the
+  middle of a gesture or text edit; then they reload right after). Hosts save the open drawing back
+  to its file (debounced 500 ms) in addition to their own settings storage.
+
+### Tools
+
+| Tool | Input | Output |
+|---|---|---|
+| `list_drawings` | none | name, pages, item count, modified time for each drawing |
+| `list_shapes` | none | catalog types with names and when to use them; route and head kinds; templates |
+| `get_drawing` | `name`, `page?` | compact summary: items (`id`, `type`, `text`, `x`, `y`, `w`, `h`; connectors as `from`/`to` ids or points, `route`, heads, label) plus the page as Mermaid |
+| `create_drawing` | `name`, `mermaid?`, `template?`, `overwrite?` | creates the file; optional Mermaid or template content |
+| `draw_mermaid` | `name`, `mermaid`, `mode: 'replace' \| 'append'`, `page?` | the main way for agents to draw: parses, lays out, saves; returns item ids and any parse error |
+| `add_items` | `name`, `items[]`, `page?` | boxes `{ref?, type, text, x?, y?, w?, h?, style?}` and connectors `{type: 'connector', from, to, label?, route?, startHead?, endHead?}` where `from`/`to` is an id, a `ref` from the same call, or a box text; boxes without x/y are auto-placed in a free area to the right of existing content on the 16 px grid |
+| `update_items` | `name`, `updates[]` (`{id, ...fields}`), `page?` | partial updates incl. `style` merge |
+| `delete_items` | `name`, `ids[]`, `page?` | deletes; connectors to deleted boxes are freed |
+| `export_drawing` | `name`, `format: 'png' \| 'svg' \| 'mermaid'`, `page?`, `path?`, `dark?` | PNG is returned as MCP image content (so the agent can look at its diagram) and saved when `path` is given; SVG and Mermaid as text |
+| `open_in_drawpad` | `name`, `page?` | writes `open-request.json` |
+| `delete_drawing` | `name` | removes the file |
+
+Every editing tool returns a short text summary and the drawing's item count, never the full JSON.
+Text measurement in Node uses a fixed table of average glyph widths for sans-serif (good enough for
+wrapping); PNG is rendered from the SVG export with `@resvg/resvg-js` using system fonts.
+
+### Package
+
+`mcp/package.json`: name `drawpad-mcp`, `"type": "module"`, bin `drawpad-mcp` -> `server.mjs`,
+deps `@modelcontextprotocol/sdk` (1.x), `zod`, `@resvg/resvg-js`. A `prepack` script copies
+`../shared/core/*.mjs` into `mcp/core/` so the published package is self-contained; `server.mjs`
+imports `./core/index.mjs` when present, else `../shared/core/index.mjs`.
