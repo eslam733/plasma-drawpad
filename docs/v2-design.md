@@ -355,3 +355,61 @@ wrapping); PNG is rendered from the SVG export with `@resvg/resvg-js` using syst
 deps `@modelcontextprotocol/sdk` (1.x), `zod`, `@resvg/resvg-js`. A `prepack` script copies
 `../shared/core/*.mjs` into `mcp/core/` so the published package is self-contained; `server.mjs`
 imports `./core/index.mjs` when present, else `../shared/core/index.mjs`.
+
+### Full control (extends the tool table above)
+
+Goal: an agent can do **everything a user can do** in Draw Pad, both on drawing files and on the
+pad that is running on screen.
+
+**Every editor command is reachable.** The server keeps one `Editor` per drawing in memory for
+the life of the process (loaded from its file on first use, saved back after every change, reloaded
+if the file changed on disk), so `undo`/`redo` and selection work across calls.
+
+| Tool | Input | Notes |
+|---|---|---|
+| `run_command` | `name`, `command`, `arg?`, `page?` | escape hatch: any command from the Editor command table, by its exact name; returns the command's return value |
+| `select_items` | `name`, `ids[]` or `all: true` or `none: true` | selection used by the tools below when they get no ids |
+| `move_items` | `name`, `ids?`, `dx`, `dy` | |
+| `resize_items` | `name`, `ids?`, `w?`, `h?`, `scale?` | keeps aspect for keepAspect types |
+| `rotate_items` | `name`, `ids?`, `degrees` | relative |
+| `set_style` | `name`, `ids?`, `style` (partial Style) | stroke, fill, fillColor, width, dash, opacity, sketchy, radius, fontSize, bold, align |
+| `set_connector` | `name`, `ids?`, `route?`, `startHead?`, `endHead?`, `from?`, `to?` | rebinding by id or box text |
+| `arrange_items` | `name`, `ids?`, `order: 'front'\|'back'\|'forward'\|'backward'` | |
+| `align_items` | `name`, `ids?`, `edge: 'left'\|'hcenter'\|'right'\|'top'\|'vcenter'\|'bottom'` | |
+| `distribute_items` | `name`, `ids?`, `axis: 'h'\|'v'` | |
+| `group_items`, `ungroup_items`, `lock_items`, `unlock_items`, `duplicate_items` | `name`, `ids?` | |
+| `set_text` | `name`, `id`, `text` | multi-line allowed |
+| `undo`, `redo` | `name`, `steps?` | |
+| `clear_page` | `name`, `page?` | undoable |
+| `list_pages`, `add_page`, `rename_page`, `delete_page`, `move_page`, `switch_page` | `name`, ... | |
+| `apply_template` | `name`, `template`, `page?` | |
+| `insert_image` | `name`, `path` or `base64` + `mime`, `w?` | PNG/JPEG/SVG(rasterized) to a data URL |
+| `import_drawing` | `name`, `path` (`.drawpad` JSON or `.mmd` Mermaid) | |
+| `export_drawing` | adds `format: 'json'`, `selectionOnly?`, `transparent?` | |
+| `find_items` | `name`, `query` (text substring) or `type` | returns matching ids, so agents can target "the Auth service box" |
+
+**Live pad control.** Hosts and the server talk through files in `$XDG_DATA_HOME/drawpad/`:
+
+- `state.json`, written by the running host (debounced 300 ms) whenever something changes:
+  `{host: 'plasma6'|'plasma5'|'gnome'|'app', pid, drawing, page, pages, tool, selection: [ids],
+  view: {x, y, zoom}, viewport: {w, h}, grid, snap, theme: 'light'|'dark', visible, time}`.
+  The server treats it as stale (pad not running) if `time` is older than 10 s and the host does not
+  answer a ping.
+- `control/` queue: the server writes `cmd-<time>-<seq>.json` = `{id, drawing?, kind, command, arg}`
+  (`kind`: `'editor'` = any Editor command or `key`/`setTool`/`select`; `'ui'` = `show`, `hide`,
+  `toggle`, `openDrawing`, `toggleGrid`, `toggleSnap`, `setTheme`, `showShortcuts`, `exportPng`
+  (arg: path), `copyPng`, `copySvg`, `ping`). The host applies commands in file-name order, deletes
+  each file, and writes `control/result-<id>.json` = `{id, ok, value?, error?}`. The server waits up
+  to 3 s for the result.
+- Hosts watch the folder with a file monitor (GNOME: Gio.FileMonitor; app: QFileSystemWatcher;
+  Plasma: a 400 ms Timer that lists the folder through the executable data engine).
+
+| Tool | Input | Notes |
+|---|---|---|
+| `pad_state` | none | the live state, or "Draw Pad is not running" |
+| `pad_command` | `kind`, `command`, `arg?` | sends one control command to the running pad and returns its result |
+| `pad_show` | `drawing?`, `page?` | opens the pad (popup, window or panel) on that drawing |
+
+When the pad is running and has the target drawing open, document-editing tools are sent to the pad
+through the control queue (so the user sees the change happen and the pad's undo history includes
+it); otherwise they edit the file. Either way the file ends up updated.
