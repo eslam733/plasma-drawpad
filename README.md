@@ -2,11 +2,13 @@
 
 # Draw Pad
 
-A quick sketch pad for system design. Drop boxes, databases and arrows, label them, and save a PNG. It lives in your KDE Plasma panel or desktop, or opens from the start menu in its own window.
+A quick sketch pad for system design. Drop boxes, databases and arrows, label them, and save a PNG. It runs as a KDE Plasma widget (panel, desktop or its own window from the start menu) and as a standalone app on any desktop.
 
 ![Draw Pad showing a small service architecture](docs/screenshot.png)
 
-## Install (KDE Plasma 5)
+## Install
+
+### KDE Plasma 5 or 6
 
 ```bash
 git clone https://github.com/eslam733/plasma-drawpad.git
@@ -14,7 +16,13 @@ cd plasma-drawpad
 ./install.sh
 ```
 
-This installs the widget, its icon and a **Draw Pad** start menu entry. To put it in a panel or on the desktop, right-click it, choose **Add Widgets…** and search for **Draw Pad**.
+This picks the right widget for your Plasma version and installs it with its icon and a **Draw Pad** start menu entry. To put it in a panel or on the desktop, right-click it, choose **Add Widgets…** and search for **Draw Pad**.
+
+You can also grab a `.plasmoid` file from [Releases](https://github.com/eslam733/plasma-drawpad/releases) and install it with `kpackagetool6 -t Plasma/Applet -i drawpad-plasma6-*.plasmoid` (or `kpackagetool5` with the Plasma 5 file).
+
+### Any desktop (GNOME, KDE, …)
+
+A standalone app with the same canvas is built from this repo with CMake and Qt 6, and packaged as a Flatpak (`flatpak/io.github.eslam733.DrawPad.yml`).
 
 ## Tools
 
@@ -37,9 +45,23 @@ This installs the widget, its icon and a **Draw Pad** start menu entry. To put i
 
 ## Development
 
-- `plasmoid/io.github.eslam733.drawpad/` is the Plasma package. `DrawPad.qml` holds the canvas and tools and only needs QtQuick and QtQuick.Controls, so it can run outside Plasma too.
-- Try changes without touching your panel: `./install.sh && plasmawindowed io.github.eslam733.drawpad`
-- `test/Harness.qml` draws a sample architecture through the pad's pointer API, checks erase, undo/redo and save/reload, and exports a PNG:
+| Path | What it is |
+|---|---|
+| `shared/` | `DrawPad.qml` (canvas, tools, history) and `Glyph.qml` (toolbar icons). Plain QtQuick, runs on Qt 5.15 and Qt 6 |
+| `plasma5/`, `plasma6/` | Widget entry point and metadata for each Plasma version |
+| `app/`, `CMakeLists.txt` | Standalone Qt 6 app |
+| `flatpak/` | Flatpak manifest, desktop entry and AppStream metadata |
+| `build.sh` | Builds both `.plasmoid` packages into `dist/` |
+
+Build and run the app:
+
+```bash
+cmake -B build -G Ninja && cmake --build build && ./build/drawpad
+```
+
+Try widget changes without touching your panel: `./install.sh && plasmawindowed io.github.eslam733.drawpad`
+
+`test/Harness.qml` draws a sample architecture through the pad's pointer API, checks erase, undo/redo and save/reload, and exports a PNG:
 
 ```bash
 printf 'var outDir = "/tmp/drawpad";\nvar dark = false;\n' > test/config.js

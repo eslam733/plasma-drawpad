@@ -1,0 +1,20 @@
+id: io.github.eslam733.DrawPad
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+command: drawpad
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  # PNG export goes to ~/Pictures
+  - --filesystem=xdg-pictures
+modules:
+  - name: drawpad
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+    sources:
+      - type: dir
+        path: ..

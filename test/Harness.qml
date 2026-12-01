@@ -1,23 +1,31 @@
 import QtQuick 2.15
 import QtQuick.Window 2.15
-import "../plasmoid/io.github.eslam733.drawpad/contents/ui"
+import "../shared"
 import "config.js" as Config
 
 // Drives DrawPad through its pointer API, then exports a PNG and quits.
-// Run: test/run.sh (writes config.js with the export dir and theme)
+// Run instructions are in README.md (it reads the export dir and theme from test/config.js).
 Window {
-    width: 900; height: 620; visible: true
+    width: 900; height: 700; visible: true
     readonly property bool dark: Config.dark
 
-    DrawPad {
-        id: pad
+    Rectangle {
+        id: background
         anchors.fill: parent
+        color: dark ? "#202326" : "#eff0f1"
+
+        DrawPad {
+            id: pad
+            anchors.fill: parent
+            anchors.margins: 8
         exportDir: Config.outDir
         inkColor: dark ? "#fcfcfc" : "#232629"
         paperColor: dark ? "#1b1e20" : "#ffffff"
-        onExported: {
+        onExported: function (path, ok) {
             console.log("EXPORTED", path, ok, "shapes:", shapes.length, "undo:", undoStack.length)
-            pad.grabToImage(function (r) { r.saveToFile(Config.outDir + "/ui.png"); Qt.quit() })
+            pad.statusText = ""; pad.selectedIndex = -1
+            background.grabToImage(function (r) { r.saveToFile(Config.outDir + "/ui.png"); Qt.quit() })
+        }
         }
     }
 

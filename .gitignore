@@ -1,4 +1,4 @@
 test/config.js
-*.plasmoid
 build/
+dist/
 .flatpak-builder/

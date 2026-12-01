@@ -870,7 +870,7 @@ FocusScope {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: pad.paperColor
-            border.color: pad.rgba(pad.inkColor, 0.15)
+            border.color: Qt.rgba(pad.inkColor.r, pad.inkColor.g, pad.inkColor.b, 0.15)
             radius: 4
             clip: true
 
@@ -979,7 +979,7 @@ FocusScope {
                     radius: 9
                     color: pad.colorOf(modelData)
                     border.width: pad.colorKey === modelData ? 2 : 1
-                    border.color: pad.colorKey === modelData ? pad.accentColor : pad.rgba(pad.inkColor, 0.25)
+                    border.color: pad.colorKey === modelData ? pad.accentColor : Qt.rgba(pad.inkColor.r, pad.inkColor.g, pad.inkColor.b, 0.25)
                     Layout.rightMargin: 2
 
                     MouseArea {

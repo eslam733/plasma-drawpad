@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.eslam733.DrawPad</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <name>Draw Pad</name>
+  <summary>Sketch system designs quickly</summary>
+  <developer id="io.github.eslam733">
+    <name>Eslam Mohamed</name>
+  </developer>
+  <description>
+    <p>
+      Draw Pad is a small sketch pad for system design. Drop boxes, databases and arrows,
+      label them, and save the result as a PNG.
+    </p>
+    <ul>
+      <li>Boxes, ellipses, diamonds, databases, lines, arrows, freehand and text</li>
+      <li>Labels on shapes and arrows that move with them</li>
+      <li>Colors, stroke widths, tinted fill and dashed lines for async calls</li>
+      <li>Select, move, resize, duplicate, erase, undo and redo</li>
+      <li>Grid with snapping, and keyboard shortcuts for every tool</li>
+      <li>Your drawing is saved automatically</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.eslam733.DrawPad.desktop</launchable>
+  <provides>
+    <binary>drawpad</binary>
+  </provides>
+  <url type="homepage">https://github.com/eslam733/plasma-drawpad</url>
+  <url type="bugtracker">https://github.com/eslam733/plasma-drawpad/issues</url>
+  <url type="vcs-browser">https://github.com/eslam733/plasma-drawpad</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A service architecture sketched in Draw Pad</caption>
+      <image>https://raw.githubusercontent.com/eslam733/plasma-drawpad/v1.1/docs/screenshot.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Dark theme</caption>
+      <image>https://raw.githubusercontent.com/eslam733/plasma-drawpad/v1.1/docs/screenshot-dark.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#c7d7ff</color>
+    <color type="primary" scheme_preference="dark">#3b2d7a</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">520</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <releases>
+    <release version="1.1" date="2026-12-01">
+      <description>
+        <p>First release as a standalone app, alongside the Plasma 5 and Plasma 6 widgets.</p>
+      </description>
+    </release>
+    <release version="1.0" date="2026-12-01">
+      <description>
+        <p>First release as a Plasma 5 widget.</p>
+      </description>
+    </release>
+  </releases>
+</component>
