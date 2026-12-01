@@ -1,0 +1,28 @@
+name: drawpad
+title: Draw Pad
+base: core22
+adopt-info: drawpad
+grade: stable
+confinement: strict
+license: GPL-2.0-or-later
+website: https://github.com/eslam733/plasma-drawpad
+source-code: https://github.com/eslam733/plasma-drawpad
+issues: https://github.com/eslam733/plasma-drawpad/issues
+
+apps:
+  drawpad:
+    command: usr/bin/drawpad
+    extensions: [kde-neon-6]
+    common-id: io.github.eslam733.plasma-drawpad
+    desktop: usr/share/applications/io.github.eslam733.plasma-drawpad.desktop
+    # home: PNG export goes to ~/Pictures
+    plugs: [home]
+
+parts:
+  drawpad:
+    plugin: cmake
+    source: .
+    cmake-parameters:
+      - -DCMAKE_INSTALL_PREFIX=/usr
+      - -DCMAKE_BUILD_TYPE=Release
+    parse-info: [usr/share/metainfo/io.github.eslam733.plasma-drawpad.metainfo.xml]

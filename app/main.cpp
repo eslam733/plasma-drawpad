@@ -9,7 +9,7 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("eslam733"));
     QGuiApplication::setApplicationName(QStringLiteral("drawpad"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Draw Pad"));
-    QGuiApplication::setApplicationVersion(QStringLiteral("1.1"));
+    QGuiApplication::setApplicationVersion(QStringLiteral("1.2"));
     QGuiApplication::setDesktopFileName(QStringLiteral(APP_ID));
     QGuiApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral(APP_ID)));
 

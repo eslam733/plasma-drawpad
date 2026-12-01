@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(drawpad VERSION 1.1 LANGUAGES CXX)
+project(drawpad VERSION 1.2 LANGUAGES CXX)
 
 # Standalone Draw Pad app (used for the Flatpak). The Plasma widgets are packaged by build.sh.
 set(APP_ID io.github.eslam733.plasma-drawpad)

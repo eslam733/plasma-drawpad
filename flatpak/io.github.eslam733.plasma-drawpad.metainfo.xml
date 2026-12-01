@@ -52,6 +52,11 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="1.2" date="2026-12-01">
+      <description>
+        <p>Draw Pad is now also available as a GNOME Shell extension and as a snap.</p>
+      </description>
+    </release>
     <release version="1.1" date="2026-12-01">
       <description>
         <p>First release as a standalone app, alongside the Plasma 5 and Plasma 6 widgets.</p>
