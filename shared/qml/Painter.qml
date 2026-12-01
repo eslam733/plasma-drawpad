@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import "../core/index.mjs" as Core
 
 // Paints the shared core's display list with Canvas2D and turns mouse, wheel and
 // keyboard input into Editor calls. Coordinates passed to the editor are in this
@@ -12,8 +13,59 @@ Canvas {
 
     focus: true
     onRevChanged: requestPaint()
-    onWidthChanged: resize()
-    onHeightChanged: resize()
+
+    // The dot grid lives on its own layer under the shapes. It is drawn once per zoom
+    // level, one cell larger than the canvas, and panning only shifts it by the pan
+    // offset modulo one cell; dragging a shape never repaints it. (Redrawing the grid
+    // on every frame was most of the cost of dragging.)
+    Canvas {
+        id: gridLayer
+
+        property string key: ""
+        property real cell: 0
+        property color dotColor: "transparent"
+
+        z: -1
+        visible: cell > 0
+
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.reset()
+            if (cell <= 0)
+                return
+            var dot = cell >= 24 ? 2 : 1.5
+            ctx.fillStyle = dotColor
+            for (var x = 0; x < width; x += cell) {
+                for (var y = 0; y < height; y += cell)
+                    ctx.fillRect(Math.round(x) - dot / 2, Math.round(y) - dot / 2, dot, dot)
+            }
+        }
+    }
+
+    function updateGrid() {
+        var v = ed.page.view
+        if (!pad.showGrid) {
+            gridLayer.cell = 0
+            gridLayer.key = "off"
+            return
+        }
+        var cell = Core.gridSpacing(ed.gridSize, v.zoom) * v.zoom
+        var ink = pad.theme.ink
+        var key = [cell, width, height, ink.join(",")].join("|")
+        if (key !== gridLayer.key) {
+            gridLayer.key = key
+            gridLayer.cell = cell
+            gridLayer.dotColor = Qt.rgba(ink[0], ink[1], ink[2], 0.1)
+            gridLayer.width = width + 2 * cell
+            gridLayer.height = height + 2 * cell
+            gridLayer.requestPaint()
+        }
+        // screen position of the first dot left of / above the canvas edge
+        var phaseX = ((-v.x * v.zoom) % cell + cell) % cell
+        var phaseY = ((-v.y * v.zoom) % cell + cell) % cell
+        gridLayer.x = phaseX - cell
+        gridLayer.y = phaseY - cell
+    }
 
     // Keep the point under the canvas centre still when bars appear or wrap.
     function resize() {
@@ -117,13 +169,12 @@ Canvas {
         ctx.reset()
         if (!ed)
             return
-        ctx.fillStyle = rgba(pad.theme.paper)
-        ctx.fillRect(0, 0, width, height)
+        updateGrid()
         var view = ed.page.view
         ctx.save()
         ctx.scale(view.zoom, view.zoom)
         ctx.translate(-view.x, -view.y)
-        paintOps(ctx, ed.render(pad.theme, {grid: pad.showGrid}))
+        paintOps(ctx, ed.render(pad.theme, {grid: false}))
         ctx.restore()
     }
 

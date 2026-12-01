@@ -22,7 +22,9 @@ public:
     QString documentsDir() const;
 
     Q_INVOKABLE void readFile(const QString& path, QJSValue cb);
-    Q_INVOKABLE void writeFile(const QString& path, const QString& text, QJSValue cb);
+    // With 'expected' (a string) the file is replaced only if it still holds exactly that
+    // ("" = must not exist); otherwise cb gets (false, "changed").
+    Q_INVOKABLE void writeFile(const QString& path, const QString& text, QJSValue cb, QJSValue expected = QJSValue());
     Q_INVOKABLE void listDir(const QString& path, QJSValue cb);
     Q_INVOKABLE void removeFile(const QString& path, QJSValue cb = QJSValue());
     Q_INVOKABLE void mkdir(const QString& path, QJSValue cb = QJSValue());

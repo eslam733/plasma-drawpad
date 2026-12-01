@@ -30,6 +30,7 @@ export const SHORTCUTS = [
     {keys: 'Esc', action: 'Cancel / Deselect'},
     {keys: 'Enter/F2', action: 'Edit Text'},
     {keys: 'Arrows', action: 'Nudge (Shift 10x)'},
+    {keys: 'Alt+drag', action: 'Move without snapping'},
     {keys: 'Ctrl+A', action: 'Select All'},
     {keys: 'Ctrl+C/X/V', action: 'Copy / Cut / Paste'},
     {keys: 'Ctrl+D', action: 'Duplicate'},
@@ -44,6 +45,11 @@ export const SHORTCUTS = [
     {keys: 'Ctrl+0', action: 'Zoom 100%'},
     {keys: 'Ctrl+1', action: 'Zoom to Fit'},
 ];
+
+// Compares documents by content only (pages and items, not pan/zoom).
+function shapesKey(doc) {
+    return JSON.stringify(doc.pages.map(p => [p.id, p.name, p.shapes]));
+}
 
 export class Editor {
     constructor(opts) {
@@ -78,13 +84,58 @@ export class Editor {
         return this.page ? this.page.shapes : [];
     }
 
-    load(json) {
-        this.doc = parseDoc(json);
+    // opts.keepHistory: the same drawing changed outside the editor (an agent, another
+    // pad). The change becomes one undoable step instead of clearing the history, and
+    // the current page stays open. Without it (opening a drawing) history starts empty.
+    load(json, opts) {
+        let next = parseDoc(json);
+        if (opts && opts.keepHistory) {
+            if (shapesKey(next) !== shapesKey(this.doc)) this.history.checkpoint(this.doc);
+            this._restore(next);
+            return;
+        }
+        this.doc = next;
         this.pageIndex = 0;
         this.selection = [];
         this.history.clear();
         this.onChange('doc');
         this.onChange('view');
+    }
+
+    // Shows document 'next' (from undo, redo or an outside change). Pan and zoom are not
+    // part of the history, so every page keeps its current view. The page that changed
+    // is shown, the editor never points at a page that is gone, and the selection only
+    // keeps items that still exist.
+    _restore(next) {
+        let before = this.doc;
+        let currentId = this.page ? this.page.id : null;
+        let views = {};
+        let oldContent = {};
+        for (let p of before.pages) {
+            views[p.id] = p.view;
+            oldContent[p.id] = p.name + JSON.stringify(p.shapes);
+        }
+        for (let p of next.pages) {
+            if (views[p.id]) p.view = views[p.id];
+        }
+        let index = next.pages.findIndex(p => p.id === currentId);
+        let changed = next.pages.findIndex(p => oldContent[p.id] !== p.name + JSON.stringify(p.shapes));
+        if (
+            changed >= 0 &&
+            (index < 0 ||
+                oldContent[currentId] === next.pages[index].name + JSON.stringify(next.pages[index].shapes))
+        ) {
+            index = changed;
+        }
+        if (index < 0) index = Math.max(0, Math.min(this.pageIndex, next.pages.length - 1));
+        this.doc = next;
+        this.pageIndex = index;
+        let ids = this.page.shapes.map(s => s.id);
+        this.selection = this.selection.filter(id => ids.includes(id));
+        this._dragState = null;
+        this.onChange('selection');
+        this.onChange('view');
+        this._updateDoc();
     }
 
     toJSON() {
@@ -345,7 +396,9 @@ export class Editor {
                             }
                         }
                     }
-                    this._dragState = {type: 'move', startWx: w.x, startWy: w.y, orig, carried};
+                    // the grabbed item snaps to the grid; everything else moves by the same offset
+                    let anchor = {x: target.x || 0, y: target.y || 0};
+                    this._dragState = {type: 'move', startWx: w.x, startWy: w.y, orig, carried, anchor};
                 }
             } else {
                 if (!ev.shift) {
@@ -534,27 +587,17 @@ export class Editor {
         } else if (ds.type === 'move') {
             let dx = w.x - ds.startWx;
             let dy = w.y - ds.startWy;
-
-            for (let t of ds.orig) {
-                let it = this.items.find(i => i.id === t.id);
-                if (it) {
-                    it.x = t.x + dx;
-                    it.y = t.y + dy;
-                    if (this.snapToGrid) {
-                        it.x = snap(it.x, this.gridSize);
-                        it.y = snap(it.y, this.gridSize);
-                    }
-                }
+            // Snap the grabbed item, not each item, so a selection keeps its layout even
+            // when it is not on the grid. Alt moves freely.
+            if (this.snapToGrid && !(ev && ev.alt)) {
+                dx = snap(ds.anchor.x + dx, this.gridSize) - ds.anchor.x;
+                dy = snap(ds.anchor.y + dy, this.gridSize) - ds.anchor.y;
             }
-            for (let t of ds.carried) {
+            for (let t of ds.orig.concat(ds.carried)) {
                 let it = this.items.find(i => i.id === t.id);
                 if (it) {
                     it.x = t.x + dx;
                     it.y = t.y + dy;
-                    if (this.snapToGrid) {
-                        it.x = snap(it.x, this.gridSize);
-                        it.y = snap(it.y, this.gridSize);
-                    }
                 }
             }
             this.onChange('paint');
@@ -860,16 +903,10 @@ export class Editor {
     command(name, arg) {
         if (name === 'undo') {
             let d = this.history.undo(this.doc);
-            if (d) {
-                this.doc = d;
-                this._updateDoc();
-            }
+            if (d) this._restore(d);
         } else if (name === 'redo') {
             let d = this.history.redo(this.doc);
-            if (d) {
-                this.doc = d;
-                this._updateDoc();
-            }
+            if (d) this._restore(d);
         } else if (name === 'clear') {
             this.checkpoint();
             this.doc.pages[this.pageIndex].shapes = [];

@@ -236,6 +236,19 @@
   font-weight: bold;
 }
 
+.drawpad-tab-content {
+  spacing: 4px;
+}
+
+.drawpad-tab-close {
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.drawpad-tab-close:hover {
+  background-color: rgba(128, 128, 128, 0.3);
+}
+
 .drawpad-status {
   font-size: 0.85em;
   color: rgba(128, 128, 128, 1);

@@ -65,6 +65,36 @@ IconButton {
             id: templatesMenu
         }
 
+        Menu {
+            title: "Page"
+            MenuItem {
+                text: "Add page"
+                onTriggered: menuButton.pad.ed.command("addPage", "Page " + (menuButton.pad.ed.doc.pages.length + 1))
+            }
+            MenuItem {
+                text: "Rename page…"
+                onTriggered: nameDialog.ask("Rename page", menuButton.pad.ed.page.name, function (name) {
+                    menuButton.pad.ed.command("renamePage", {index: menuButton.pad.ed.pageIndex, name: name})
+                })
+            }
+            MenuItem {
+                text: "Delete this page"
+                enabled: {
+                    menuButton.pad.rev
+                    return !!menuButton.pad.ed && menuButton.pad.ed.doc.pages.length > 1
+                }
+                onTriggered: menuButton.pad.deletePage(menuButton.pad.ed.pageIndex)
+            }
+            MenuItem {
+                text: "Clear this page"
+                enabled: {
+                    menuButton.pad.rev
+                    return !!menuButton.pad.ed && menuButton.pad.ed.page.shapes.length > 0
+                }
+                onTriggered: menuButton.pad.clearPage()
+            }
+        }
+
         MenuItem {
             text: "Import Mermaid…"
             onTriggered: mermaidDialog.open()

@@ -40,12 +40,10 @@ Item {
         return "'" + String(path).replace(/'/g, "'\\''") + "'"
     }
 
-    // Qt.btoa treats its input as Latin-1, so encode the text as UTF-8 bytes first.
+    // Qt.btoa encodes the text as UTF-8 before base64 (Qt 5.15 and Qt 6), which is
+    // what the file needs; converting to UTF-8 first would encode it twice.
     function utf8Base64(text) {
-        var bytes = encodeURIComponent(text).replace(/%([0-9A-F]{2})/g, function (match, hex) {
-            return String.fromCharCode(parseInt(hex, 16))
-        })
-        return Qt.btoa(bytes)
+        return Qt.btoa(text)
     }
 
     function readFile(path, cb) {
@@ -56,7 +54,10 @@ Item {
 
     // Writes in base64 chunks (a whole drawing can exceed the command line limit),
     // then renames into place so readers never see a half-written file.
-    function writeFile(path, text, cb) {
+    // With 'expected' (a string), the file is replaced only if it still holds exactly
+    // that ("" = it must not exist yet); otherwise nothing is written and cb gets
+    // (false, "changed"). The check runs in the same command as the rename.
+    function writeFile(path, text, cb, expected) {
         var data = utf8Base64(text)
         var tmp = path + ".tmp"
         var chunkSize = 48000
@@ -81,9 +82,16 @@ Item {
                     writeChunk(index + 1)
                     return
                 }
-                runCmd("mv " + quote(tmp) + " " + quote(path), function (out2, code2) {
+                var check = ""
+                if (typeof expected === "string") {
+                    check = expected === ""
+                        ? "[ ! -e " + quote(path) + " ]"
+                        : "[ \"$(md5sum < " + quote(path) + " | cut -c1-32)\" = " + Qt.md5(expected) + " ]"
+                    check += " || { rm -f " + quote(tmp) + "; exit 3; }; "
+                }
+                runCmd(check + "mv " + quote(tmp) + " " + quote(path), function (out2, code2) {
                     if (cb)
-                        cb(code2 === 0)
+                        cb(code2 === 0, code2 === 3 ? "changed" : "")
                 })
             })
         }

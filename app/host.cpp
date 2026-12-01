@@ -41,7 +41,16 @@ void HostApp::readFile(const QString& path, QJSValue cb) {
     }
 }
 
-void HostApp::writeFile(const QString& path, const QString& text, QJSValue cb) {
+void HostApp::writeFile(const QString& path, const QString& text, QJSValue cb, QJSValue expected) {
+    if (expected.isString()) {
+        const QByteArray want = expected.toString().toUtf8();
+        QFile current(path);
+        bool unchanged = want.isEmpty() ? !current.exists() : (current.open(QIODevice::ReadOnly) && current.readAll() == want);
+        if (!unchanged) {
+            if (cb.isCallable()) cb.call(QJSValueList() << false << QStringLiteral("changed"));
+            return;
+        }
+    }
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile file(path);
     if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
