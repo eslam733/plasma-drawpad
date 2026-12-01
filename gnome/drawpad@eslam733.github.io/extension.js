@@ -28,12 +28,12 @@ class Indicator extends PanelMenu.Button {
         item.add_child(this._pad);
         this.menu.addMenuItem(item);
 
-        this.menu.connect('open-state-changed', (menu, open) => {
+        this.menu.connectObject('open-state-changed', (menu, open) => {
             if (open)
                 this._pad.focusCanvas();
             else
                 this._pad.finishEditing();
-        });
+        }, this);
     }
 });
 

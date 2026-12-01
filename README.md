@@ -22,7 +22,7 @@ This picks the right widget for your Plasma version and installs it with its ico
 
 You can also grab a `.plasmoid` file from [Releases](https://github.com/eslam733/plasma-drawpad/releases) and install it with `kpackagetool6 -t Plasma/Applet -i drawpad-plasma6-*.plasmoid` (or `kpackagetool5` with the Plasma 5 file).
 
-### GNOME Shell 46 to 51
+### GNOME Shell 46 to 50
 
 Draw Pad is also a GNOME Shell extension: a button in the top bar that opens the pad.
 
