@@ -14,8 +14,10 @@ function color(value) {
     );
 }
 
-function alpha(value) {
-    return value && value.length > 3 && value[3] < 1 ? ' opacity="' + value[3] + '"' : '';
+// Fill and stroke get separate opacity attributes: a single 'opacity' would also fade
+// the border of a tinted shape.
+function alpha(value, attribute) {
+    return value && value.length > 3 && value[3] < 1 ? ' ' + attribute + '="' + value[3] + '"' : '';
 }
 
 function pathData(path) {
@@ -55,12 +57,12 @@ export function toSVG(input) {
         if (op.op === 'path') {
             var attrs = ' d="' + pathData(op.d) + '"';
             if (op.fill) {
-                attrs += ' fill="' + color(op.fill.color) + '"' + alpha(op.fill.color);
+                attrs += ' fill="' + color(op.fill.color) + '"' + alpha(op.fill.color, 'fill-opacity');
             } else {
                 attrs += ' fill="none"';
             }
             if (op.stroke) {
-                attrs += ' stroke="' + color(op.stroke.color) + '"' + alpha(op.stroke.color);
+                attrs += ' stroke="' + color(op.stroke.color) + '"' + alpha(op.stroke.color, 'stroke-opacity');
                 attrs +=
                     ' stroke-width="' +
                     op.stroke.width +
