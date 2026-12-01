@@ -130,3 +130,35 @@ test('supports every full-control file tool', async () => {
     await clearPageTool({name: 'Full'});
     await padStateTool();
 });
+
+test('addresses pages by index or name in every page tool', async () => {
+    await createDrawingTool({name: 'Pages'});
+    // the call an agent made that used to create a page called 'Page'
+    await addPageTool({name: 'Pages', page: 'Notes'});
+    await addPageTool({name: 'Pages', title: 'Checkout'});
+    const names = async () => JSON.parse((await listPagesTool({name: 'Pages'})).text).map(p => p.name);
+    assert.deepEqual(await names(), ['Page 1', 'Notes', 'Checkout']);
+
+    await renamePageTool({name: 'Pages', page: 'notes', title: 'Design notes'});
+    await moveTo('Checkout', 0);
+    assert.deepEqual(await names(), ['Checkout', 'Page 1', 'Design notes']);
+
+    const switched = await switchPageTool({name: 'Pages', page: 'Design notes'});
+    assert.match(switched.text, /page 2/);
+    await getDrawingTool({name: 'Pages', page: 'Checkout'});
+    await deletePageTool({name: 'Pages', page: 'Page 1'});
+    assert.deepEqual(await names(), ['Checkout', 'Design notes']);
+
+    await assert.rejects(
+        switchPageTool({name: 'Pages', page: 'Missing'}),
+        /Pages are 0: Checkout, 1: Design notes/
+    );
+    // the old index parameters still work
+    await switchPageTool({name: 'Pages', index: 0});
+    await renamePageTool({name: 'Pages', index: 0, pageName: 'Cart'});
+    assert.deepEqual(await names(), ['Cart', 'Design notes']);
+
+    async function moveTo(page, to) {
+        await movePageTool({name: 'Pages', page, to});
+    }
+});

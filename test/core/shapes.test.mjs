@@ -47,6 +47,15 @@ export var tests = [
             assert(dbDet[0][0][0] === 'M' && dbDet[0][dbDet[0].length - 1][0] === 'C', 'db detail is arc');
             var qDet = shapeDef('queue').details(100, 100, {});
             assert(qDet[0][0][0] === 'M' && qDet[0][qDet[0].length - 1][0] === 'C', 'queue detail is arc');
+
+            var d = Math.min(100 / 4, 100 / 2); // 25
+            var pts = qDet[0];
+            for (var i = 0; i < pts.length; i++) {
+                var pt = pts[i];
+                for (var j = 1; j < pt.length; j += 2) {
+                    assert(pt[j] >= 0 && pt[j] <= 2 * d, 'queue rim x-extent must stay within left 2*rx');
+                }
+            }
         },
     },
     {

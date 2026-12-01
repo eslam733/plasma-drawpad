@@ -48,7 +48,11 @@ import {
     updateItemsTool,
 } from './tools.mjs';
 
-const page = z.number().int().nonnegative().optional();
+// Pages are referenced by index (0-based) or by name everywhere.
+const pageRef = z
+    .union([z.number().int().nonnegative(), z.string()])
+    .describe('Page index (0-based) or page name');
+const page = pageRef.optional();
 const name = z.string();
 const item = z.object({}).passthrough();
 
@@ -166,8 +170,8 @@ register(
 register(
     server,
     'open_in_drawpad',
-    'Use this after creating or editing a drawing to ask the desktop Draw Pad host to open that drawing and page.',
-    {name, page: z.number().int().nonnegative().optional()},
+    'Use this after creating or editing a drawing to ask the desktop Draw Pad host to open that drawing and page (index or name).',
+    {name, page},
     openInDrawpadTool
 );
 register(
@@ -337,36 +341,42 @@ register(
 register(
     server,
     'add_page',
-    'Use to add a named page and switch to it.',
-    {name, pageName: z.string().optional()},
+    'Use to add a page and switch to it. Give its name as title (page or pageName also work).',
+    {name, title: z.string().optional(), page: z.string().optional(), pageName: z.string().optional()},
     addPageTool
 );
 register(
     server,
     'rename_page',
-    'Use to rename a page by index.',
-    {name, index: z.number().int().nonnegative(), pageName: z.string()},
+    'Use to rename a page, picked by page (index or name), to title.',
+    {
+        name,
+        page,
+        index: z.number().int().nonnegative().optional(),
+        title: z.string().optional(),
+        pageName: z.string().optional(),
+    },
     renamePageTool
 );
 register(
     server,
     'delete_page',
-    'Use to delete a page; the Editor always keeps at least one page.',
-    {name, index: z.number().int().nonnegative()},
+    'Use to delete a page, picked by page (index or name); a drawing always keeps at least one page.',
+    {name, page, index: z.number().int().nonnegative().optional()},
     deletePageTool
 );
 register(
     server,
     'move_page',
-    'Use to reorder a page from one index to another.',
-    {name, from: z.number().int().nonnegative(), to: z.number().int().nonnegative()},
+    'Use to move a page, picked by page (index or name) or from (index), to position to (index).',
+    {name, page, from: z.number().int().nonnegative().optional(), to: z.number().int().nonnegative()},
     movePageTool
 );
 register(
     server,
     'switch_page',
-    'Use to make a page current for subsequent editing.',
-    {name, index: z.number().int().nonnegative()},
+    'Use to make a page, picked by page (index or name), current for later edits.',
+    {name, page, index: z.number().int().nonnegative().optional()},
     switchPageTool
 );
 register(
@@ -423,7 +433,7 @@ register(
     server,
     'pad_show',
     'Use to show the running Draw Pad host, optionally opening a drawing and page.',
-    {drawing: z.string().optional(), page: z.number().int().nonnegative().optional()},
+    {drawing: z.string().optional(), page},
     padShowTool
 );
 

@@ -188,12 +188,18 @@ tests.push({
         ed.command('zoomFit');
         const v = ed.page.view;
         const shapes = ed.page.shapes.filter(s => s.type !== 'connector');
-        const minX = Math.min(...shapes.map(s => s.x)), maxX = Math.max(...shapes.map(s => s.x + s.w));
-        const minY = Math.min(...shapes.map(s => s.y)), maxY = Math.max(...shapes.map(s => s.y + s.h));
-        const left = (minX - v.x) * v.zoom, right = ed.viewW - (maxX - v.x) * v.zoom;
-        const top = (minY - v.y) * v.zoom, bottom = ed.viewH - (maxY - v.y) * v.zoom;
-        assert(Math.abs(left - right) < 2 && Math.abs(top - bottom) < 2,
-            `fit is off-centre: left ${left.toFixed(1)} right ${right.toFixed(1)} top ${top.toFixed(1)} bottom ${bottom.toFixed(1)}`);
+        const minX = Math.min(...shapes.map(s => s.x)),
+            maxX = Math.max(...shapes.map(s => s.x + s.w));
+        const minY = Math.min(...shapes.map(s => s.y)),
+            maxY = Math.max(...shapes.map(s => s.y + s.h));
+        const left = (minX - v.x) * v.zoom,
+            right = ed.viewW - (maxX - v.x) * v.zoom;
+        const top = (minY - v.y) * v.zoom,
+            bottom = ed.viewH - (maxY - v.y) * v.zoom;
+        assert(
+            Math.abs(left - right) < 2 && Math.abs(top - bottom) < 2,
+            `fit is off-centre: left ${left.toFixed(1)} right ${right.toFixed(1)} top ${top.toFixed(1)} bottom ${bottom.toFixed(1)}`
+        );
     },
 });
 
@@ -203,7 +209,10 @@ tests.push({
         const ed = newEditor();
         drag(ed, 'arrow', 100, 100, 300, 200);
         let c = ed.page.shapes[ed.page.shapes.length - 1];
-        assert(c.route === 'straight' && c.startHead === 'none' && c.endHead === 'arrow', 'arrow defaults changed');
+        assert(
+            c.route === 'straight' && c.startHead === 'none' && c.endHead === 'arrow',
+            'arrow defaults changed'
+        );
         ed.command('deselect');
         ed.command('setConnector', {route: 'elbow', startHead: 'circle', endHead: 'triangle'});
         drag(ed, 'arrow', 100, 300, 300, 400);
@@ -216,12 +225,48 @@ tests.push({
 tests.push({
     name: 'sanity: database label sits below the front rim',
     fn() {
-        for (const [w, h] of [[160, 112], [160, 80], [100, 160]]) {
+        for (const [w, h] of [
+            [160, 112],
+            [160, 80],
+            [100, 160],
+        ]) {
             const def = CATALOG.find(d => d.type === 'db');
             const rimBottom = Math.max(...points(def.details(w, h, {})[0]).map(p => p[1]));
             const tb = def.textBox(w, h);
-            assert(tb.y >= rimBottom - 0.5, `${w}x${h}: text box top ${tb.y} is above the rim bottom ${rimBottom}`);
+            assert(
+                tb.y >= rimBottom - 0.5,
+                `${w}x${h}: text box top ${tb.y} is above the rim bottom ${rimBottom}`
+            );
             assert(tb.y + tb.h <= h + 0.5 && tb.h > 0, `${w}x${h}: text box leaves the shape`);
+        }
+    },
+});
+
+tests.push({
+    name: 'sanity: load balancer icon stays 8 px inside the box and clear of the label',
+    fn() {
+        const def = CATALOG.find(d => d.name === 'Load balancer');
+        for (const [w, h] of [
+            [180, 80],
+            [100, 160],
+            [60, 40],
+            [300, 60],
+        ]) {
+            const xs = [];
+            for (const path of def.details(w, h, {})) {
+                for (const [x, y] of points(path)) {
+                    assert(
+                        x >= 8 - 1e-6 && x <= w - 8 + 1e-6 && y >= 8 - 1e-6 && y <= h - 8 + 1e-6,
+                        `${w}x${h}: icon point (${x.toFixed(1)}, ${y.toFixed(1)}) is within 8 px of the edge`
+                    );
+                    xs.push(x);
+                }
+            }
+            const tb = def.textBox(w, h);
+            assert(
+                tb.x >= Math.max(...xs),
+                `${w}x${h}: label box starts at ${tb.x.toFixed(1)}, inside the icon`
+            );
         }
     },
 });

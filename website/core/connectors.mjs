@@ -184,10 +184,27 @@ export function connectorPath(conn, itemsById, jumpsOver) {
         var cuts = [];
         if (jumpsOver && jumpsOver.length) {
             jumpsOver.forEach(function (other) {
+                var isSame =
+                    other.length === points.length &&
+                    other.every(function (pt, idx) {
+                        return (
+                            Math.abs(pt[0] - points[idx][0]) < 1e-4 && Math.abs(pt[1] - points[idx][1]) < 1e-4
+                        );
+                    });
+                if (isSame) return;
                 for (var j = 0; j + 1 < other.length; j += 1) {
                     var hit = segmentIntersection(a, b, other[j], other[j + 1]);
                     if (hit) {
-                        cuts.push(hit);
+                        var isEndpoint =
+                            (Math.abs(hit[0] - a[0]) < 1e-4 && Math.abs(hit[1] - a[1]) < 1e-4) ||
+                            (Math.abs(hit[0] - b[0]) < 1e-4 && Math.abs(hit[1] - b[1]) < 1e-4) ||
+                            (Math.abs(hit[0] - other[j][0]) < 1e-4 &&
+                                Math.abs(hit[1] - other[j][1]) < 1e-4) ||
+                            (Math.abs(hit[0] - other[j + 1][0]) < 1e-4 &&
+                                Math.abs(hit[1] - other[j + 1][1]) < 1e-4);
+                        if (!isEndpoint) {
+                            cuts.push(hit);
+                        }
                     }
                 }
             });

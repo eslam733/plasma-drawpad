@@ -34,13 +34,33 @@ function editorFor(doc) {
     return editor;
 }
 
-function pageNumber(editor, page) {
-    const selected = page === undefined ? editor.pageIndex : page;
-    if (!Number.isInteger(selected) || selected < 0 || selected >= editor.doc.pages.length) {
-        throw new Error(`Page ${selected} does not exist.`);
+// A page reference is an index (0-based) or a page name; names match exactly first,
+// then ignoring case. Returns the index or throws with the list of pages.
+export function resolvePage(editor, page) {
+    const pages = editor.doc.pages;
+    if (page === undefined || page === null) return editor.pageIndex;
+    let index = -1;
+    if (typeof page === 'number') index = page;
+    else if (typeof page === 'string') {
+        index = pages.findIndex(entry => entry.name === page);
+        if (index < 0) index = pages.findIndex(entry => entry.name.toLowerCase() === page.toLowerCase());
+        if (index < 0 && /^\d+$/.test(page)) index = Number(page);
     }
+    if (!Number.isInteger(index) || index < 0 || index >= pages.length) {
+        const names = pages.map((entry, i) => `${i}: ${entry.name}`).join(', ');
+        throw new Error(`Page ${JSON.stringify(page)} does not exist. Pages are ${names}.`);
+    }
+    return index;
+}
+
+function pageNumber(editor, page) {
+    const selected = resolvePage(editor, page);
     if (selected !== editor.pageIndex) editor.command('switchPage', selected);
     return selected;
+}
+
+function pageArg(page, index) {
+    return page !== undefined && page !== null ? page : index;
 }
 
 async function load(name, page) {
@@ -518,29 +538,48 @@ export async function listPagesTool({name}) {
     return result(JSON.stringify(pages), pages);
 }
 
-export async function addPageTool({name, pageName}) {
-    await runEditorCommand(name, undefined, 'addPage', pageName);
-    return result(`Added page to "${name}".`, {});
+// Page tools resolve the page (index or name) from the saved drawing, then run the
+// command through runEditorCommand, so an open pad applies it live with undo.
+export async function addPageTool({name, title, page, pageName}) {
+    const editor = await load(name);
+    const label =
+        title || (typeof page === 'string' ? page : pageName) || `Page ${editor.doc.pages.length + 1}`;
+    await runEditorCommand(name, undefined, 'addPage', label);
+    return result(`Added page "${label}" to "${name}" and switched to it.`, {page: label});
 }
 
-export async function renamePageTool({name, index, pageName}) {
-    await runEditorCommand(name, undefined, 'renamePage', {index, name: pageName});
-    return result(`Renamed page in "${name}".`, {});
+export async function renamePageTool({name, page, index, title, pageName}) {
+    const label = title || pageName;
+    if (!label) throw new Error('rename_page needs a new title.');
+    const target = resolvePage(await load(name), pageArg(page, index));
+    await runEditorCommand(name, undefined, 'renamePage', {index: target, name: label});
+    return result(`Renamed page ${target} of "${name}" to "${label}".`, {index: target, page: label});
 }
 
-export async function deletePageTool({name, index}) {
-    await runEditorCommand(name, undefined, 'deletePage', index);
-    return result(`Deleted page from "${name}".`, {});
+export async function deletePageTool({name, page, index}) {
+    const editor = await load(name);
+    const target = resolvePage(editor, pageArg(page, index));
+    const label = editor.doc.pages[target].name;
+    await runEditorCommand(name, undefined, 'deletePage', target);
+    return result(`Deleted page "${label}" from "${name}".`, {index: target, page: label});
 }
 
-export async function movePageTool({name, from, to}) {
-    await runEditorCommand(name, undefined, 'movePage', {from, to});
-    return result(`Moved page in "${name}".`, {});
+export async function movePageTool({name, page, from, to}) {
+    const editor = await load(name);
+    const source = resolvePage(editor, pageArg(page, from));
+    if (!Number.isInteger(to) || to < 0 || to >= editor.doc.pages.length) {
+        throw new Error(`Cannot move a page to position ${to}; use 0 to ${editor.doc.pages.length - 1}.`);
+    }
+    await runEditorCommand(name, undefined, 'movePage', {from: source, to});
+    return result(`Moved page ${source} of "${name}" to position ${to}.`, {from: source, to});
 }
 
-export async function switchPageTool({name, index}) {
-    await runEditorCommand(name, undefined, 'switchPage', index);
-    return result(`Switched page in "${name}".`, {page: index});
+export async function switchPageTool({name, page, index}) {
+    const editor = await load(name);
+    const target = resolvePage(editor, pageArg(page, index));
+    const label = editor.doc.pages[target].name;
+    await runEditorCommand(name, undefined, 'switchPage', target);
+    return result(`Switched "${name}" to page ${target} ("${label}").`, {page: target, name: label});
 }
 
 export async function applyTemplateTool({name, template, page}) {
@@ -641,6 +680,7 @@ export async function padShowTool({drawing, page}) {
     const state = await readPadState();
     const target = drawing || state?.drawing;
     if (!target) throw new Error('Draw Pad is not running and no drawing was supplied.');
+    if (typeof page === 'string') page = resolvePage(await load(target), page);
     const response = await (
         await import('./live.mjs')
     ).sendControl('ui', 'show', {drawing: target, page}, target);
@@ -650,6 +690,7 @@ export async function padShowTool({drawing, page}) {
 
 export async function openInDrawpadTool({name, page = 0}) {
     await readDrawing(name);
+    if (typeof page === 'string') page = resolvePage(await load(name), page);
     await writeOpenRequest(name, page);
     return result(`Requested Draw Pad open "${name}" on page ${page}.`, {name, page});
 }

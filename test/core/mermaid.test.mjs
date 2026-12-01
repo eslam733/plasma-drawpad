@@ -84,4 +84,48 @@ export var tests = [
             }
         },
     },
+    {
+        name: 'spaces siblings and ranks without overlap',
+        fn: function () {
+            var result = parseMermaid(
+                'flowchart LR\n a[A] --> b[(DB)]\n a --> c[Rect]\n a --> d{Choice}',
+                function () {
+                    return 'm' + Math.random();
+                }
+            );
+            if (result.error) {
+                throw new Error('parse failed: ' + result.error);
+            }
+            var boxes = result.items.filter(function (i) {
+                return i.type !== 'connector';
+            });
+            for (var i = 0; i < boxes.length; i += 1) {
+                for (var j = i + 1; j < boxes.length; j += 1) {
+                    var b1 = boxes[i];
+                    var b2 = boxes[j];
+                    var intersect = !(
+                        b1.x + b1.w <= b2.x ||
+                        b2.x + b2.w <= b1.x ||
+                        b1.y + b1.h <= b2.y ||
+                        b2.y + b2.h <= b1.y
+                    );
+                    if (intersect) {
+                        throw new Error('boxes intersect: ' + b1.text + ' and ' + b2.text);
+                    }
+                }
+            }
+            var a = boxes.find(function (b) {
+                return b.text === 'A';
+            });
+            var others = boxes.filter(function (b) {
+                return b.text !== 'A';
+            });
+            others.forEach(function (b) {
+                var gap = b.x - (a.x + a.w);
+                if (gap < 120) {
+                    throw new Error('rank gap too small: ' + gap);
+                }
+            });
+        },
+    },
 ];

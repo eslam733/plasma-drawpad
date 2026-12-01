@@ -74,6 +74,29 @@ export var tests = [
         },
     },
     {
+        name: 'never jumps over its own segments or endpoints',
+        fn: function () {
+            var c = {route: 'elbow', from: {x: 0, y: 0}, to: {x: 100, y: 100}};
+            var p = connectorPath(c, {}, [
+                [
+                    [0, 0],
+                    [100, 0],
+                    [100, 100],
+                ],
+                [
+                    [100, 0],
+                    [200, 0],
+                ],
+            ]);
+            assert(
+                !p.some(function (s) {
+                    return s[0] === 'C';
+                }),
+                'no jump'
+            );
+        },
+    },
+    {
         name: 'builds distinct arrowhead kinds',
         fn: function () {
             var kinds = ['none', 'arrow', 'open', 'triangle', 'diamond', 'circle'];

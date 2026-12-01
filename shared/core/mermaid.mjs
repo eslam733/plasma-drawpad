@@ -168,24 +168,55 @@ function layout(nodes, edges, direction) {
             maxRank = +r;
         }
     });
+    var isLR = direction === 'LR' || direction === 'RL';
+    var gap = isLR ? 120 : 100;
+    var rankPrimary = {};
+    var currentPrimary = 0;
+    for (var r = 0; r <= maxRank; r += 1) {
+        var group = groups[r] || [];
+        var maxExtent = 0;
+        group.forEach(function (id) {
+            var size = nodeSize(nodes[id].type);
+            var extent = isLR ? size[0] : size[1];
+            if (extent > maxExtent) {
+                maxExtent = extent;
+            }
+        });
+        if (r > 0) {
+            var prevGroup = groups[r - 1] || [];
+            var prevMaxExtent = 0;
+            prevGroup.forEach(function (id) {
+                var size = nodeSize(nodes[id].type);
+                var extent = isLR ? size[0] : size[1];
+                if (extent > prevMaxExtent) {
+                    prevMaxExtent = extent;
+                }
+            });
+            currentPrimary += prevMaxExtent / 2 + gap + maxExtent / 2;
+        }
+        rankPrimary[r] = currentPrimary;
+    }
     ids.forEach(function (id) {
         var size = nodeSize(nodes[id].type);
         var r = rank[id];
         var index = groups[r].indexOf(id);
-        var cross = index * 60;
-        var primary = r * 180;
-        var x = cross;
-        var y = primary;
-        if (direction === 'LR' || direction === 'RL') {
-            x = primary;
-            y = cross;
+        var cross = 0;
+        for (var i = 1; i <= index; i += 1) {
+            var prevId = groups[r][i - 1];
+            var currId = groups[r][i];
+            var prevSize = nodeSize(nodes[prevId].type);
+            var currSize = nodeSize(nodes[currId].type);
+            var prevCrossExtent = isLR ? prevSize[1] : prevSize[0];
+            var currCrossExtent = isLR ? currSize[1] : currSize[0];
+            cross += Math.max(prevCrossExtent, currCrossExtent) + 60;
         }
-        if (direction === 'BT' || direction === 'RL') {
-            if (direction === 'BT') {
-                y = maxRank * 180 - primary;
-            } else {
-                x = maxRank * 180 - primary;
-            }
+        var primary = rankPrimary[r];
+        var x = isLR ? primary : cross;
+        var y = isLR ? cross : primary;
+        if (direction === 'BT') {
+            y = rankPrimary[maxRank] - primary;
+        } else if (direction === 'RL') {
+            x = rankPrimary[maxRank] - primary;
         }
         nodes[id].x = x - size[0] / 2;
         nodes[id].y = y - size[1] / 2;

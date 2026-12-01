@@ -119,6 +119,12 @@ function standardBox(w, h) {
     return rect(w, h, {radius: 8});
 }
 
+// The load balancer's fan icon: centre and size that keep it 8 px inside any box.
+function balancerIcon(w, h) {
+    var r = Math.max(2, Math.min(h * 0.25, w * 0.12, h * 0.5 - 8));
+    return {cx: Math.max(w * 0.2, 8 + r), cy: h * 0.5, r: r};
+}
+
 export var CATALOG = [
     def('rect', 'Rectangle', 'R', [160, 96], standardBox),
     def('ellipse', 'Ellipse', 'O', [160, 96], ellipse),
@@ -135,6 +141,11 @@ export var CATALOG = [
         },
         function (w, h) {
             return [arcPath(w / 2, Math.min(h / 4, w / 2), w / 2, Math.min(h / 4, w / 2), 0, Math.PI)];
+        },
+        function (w, h) {
+            // below the front rim, so the label never crosses it
+            var d = Math.min(h / 4, w / 2);
+            return {x: w * 0.1, y: 2 * d, w: w * 0.8, h: Math.max(h - 2.5 * d, h * 0.3)};
         }
     ),
     def(
@@ -197,9 +208,10 @@ export var CATALOG = [
             return rect(w, h, {radius: 14});
         },
         function (w, h) {
-            var cx = w * 0.2,
-                cy = h * 0.5,
-                r = h * 0.25;
+            var icon = balancerIcon(w, h),
+                cx = icon.cx,
+                cy = icon.cy,
+                r = icon.r;
             return [
                 line(cx, cy, cx - r * 0.7, cy + r * 0.7),
                 line(cx, cy, cx, cy + r),
@@ -213,7 +225,9 @@ export var CATALOG = [
             ];
         },
         function (w, h) {
-            return {x: w * 0.35, y: h * 0.1, w: w * 0.6, h: h * 0.8};
+            var icon = balancerIcon(w, h);
+            var left = Math.max(w * 0.35, icon.cx + icon.r + 6);
+            return {x: left, y: h * 0.1, w: Math.max(10, w * 0.95 - left), h: h * 0.8};
         }
     ),
     def('cloud', 'Cloud', null, [160, 96], cloud),

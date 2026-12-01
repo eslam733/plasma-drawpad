@@ -67,13 +67,13 @@ Editing
 - `undo` / `redo` — traverse Editor history by step count.
 - `clear_page` — empty the current page as one undoable change.
 
-Pages
+Pages (every tool that takes `page` accepts a page index, from 0, or a page name)
 
 - `list_pages` — list page indices, names, and item counts.
-- `add_page` — add and switch to a named page.
-- `rename_page` — rename a page by index.
+- `add_page` — add a page named `title` and switch to it.
+- `rename_page` — rename a page to `title`.
 - `delete_page` — delete a page while retaining at least one.
-- `move_page` — reorder pages.
+- `move_page` — move a page to position `to`.
 - `switch_page` — select the current page.
 
 Content
