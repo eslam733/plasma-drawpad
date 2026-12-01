@@ -30,6 +30,7 @@ export const SHORTCUTS = [
     {keys: 'Esc', action: 'Cancel / Deselect'},
     {keys: 'Enter/F2', action: 'Edit Text'},
     {keys: 'Arrows', action: 'Nudge (Shift 10x)'},
+    {keys: 'Alt+drag', action: 'Move without snapping'},
     {keys: 'Ctrl+A', action: 'Select All'},
     {keys: 'Ctrl+C/X/V', action: 'Copy / Cut / Paste'},
     {keys: 'Ctrl+D', action: 'Duplicate'},
@@ -345,7 +346,9 @@ export class Editor {
                             }
                         }
                     }
-                    this._dragState = {type: 'move', startWx: w.x, startWy: w.y, orig, carried};
+                    // the grabbed item snaps to the grid; everything else moves by the same offset
+                    let anchor = {x: target.x || 0, y: target.y || 0};
+                    this._dragState = {type: 'move', startWx: w.x, startWy: w.y, orig, carried, anchor};
                 }
             } else {
                 if (!ev.shift) {
@@ -534,27 +537,17 @@ export class Editor {
         } else if (ds.type === 'move') {
             let dx = w.x - ds.startWx;
             let dy = w.y - ds.startWy;
-
-            for (let t of ds.orig) {
-                let it = this.items.find(i => i.id === t.id);
-                if (it) {
-                    it.x = t.x + dx;
-                    it.y = t.y + dy;
-                    if (this.snapToGrid) {
-                        it.x = snap(it.x, this.gridSize);
-                        it.y = snap(it.y, this.gridSize);
-                    }
-                }
+            // Snap the grabbed item, not each item, so a selection keeps its layout even
+            // when it is not on the grid. Alt moves freely.
+            if (this.snapToGrid && !(ev && ev.alt)) {
+                dx = snap(ds.anchor.x + dx, this.gridSize) - ds.anchor.x;
+                dy = snap(ds.anchor.y + dy, this.gridSize) - ds.anchor.y;
             }
-            for (let t of ds.carried) {
+            for (let t of ds.orig.concat(ds.carried)) {
                 let it = this.items.find(i => i.id === t.id);
                 if (it) {
                     it.x = t.x + dx;
                     it.y = t.y + dy;
-                    if (this.snapToGrid) {
-                        it.x = snap(it.x, this.gridSize);
-                        it.y = snap(it.y, this.gridSize);
-                    }
                 }
             }
             this.onChange('paint');

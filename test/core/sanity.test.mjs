@@ -302,3 +302,39 @@ tests.push({
         );
     },
 });
+
+tests.push({
+    name: 'sanity: dragging a selection keeps its layout; only the grabbed item snaps; Alt moves freely',
+    fn() {
+        const ed = newEditor();
+        const a = drag(ed, 'rect', 100, 100, 260, 200);
+        const b = drag(ed, 'rect', 400, 100, 560, 200);
+        // off-grid positions, as Mermaid or an agent produce
+        a.x = 103;
+        a.y = 101;
+        b.x = 411;
+        b.y = 107;
+        ed.command('setTool', 'select');
+        ed.selection = [a.id, b.id];
+        const grab = ed.worldToScreen(a.x + 20, a.y + 20);
+        ed.pointerDown(grab.x, grab.y, {button: 'left', time: 1000});
+        ed.pointerMove(grab.x + 37, grab.y + 21, {button: 'left'});
+        ed.pointerUp(grab.x + 37, grab.y + 21, {button: 'left', time: 1100});
+        assert(a.x % 16 === 0 && a.y % 16 === 0, `grabbed item should land on the grid, is at ${a.x},${a.y}`);
+        assert(
+            b.x - a.x === 308 && b.y - a.y === 6,
+            `selection layout changed: offset ${b.x - a.x},${b.y - a.y}`
+        );
+
+        const ax = a.x,
+            ay = a.y;
+        const grab2 = ed.worldToScreen(a.x + 20, a.y + 20);
+        ed.pointerDown(grab2.x, grab2.y, {button: 'left', time: 3000});
+        ed.pointerMove(grab2.x + 5, grab2.y + 3, {button: 'left', alt: true});
+        ed.pointerUp(grab2.x + 5, grab2.y + 3, {button: 'left', alt: true, time: 3100});
+        assert(
+            Math.abs(a.x - ax - 5) < 1e-6 && Math.abs(a.y - ay - 3) < 1e-6,
+            `Alt drag should move freely, moved ${a.x - ax},${a.y - ay}`
+        );
+    },
+});
