@@ -94,6 +94,10 @@ export class Editor {
     setViewport(w, h) {
         this.viewW = w;
         this.viewH = h;
+        if (this._fitPending && w > 60 && h > 60) {
+            this._fitPending = false;
+            this.command('zoomFit');
+        }
     }
 
     screenToWorld(sx, sy) {
@@ -420,7 +424,7 @@ export class Editor {
                     y: snapH - h0 / 2,
                     w: w0,
                     h: h0,
-                    style: Object.assign({}, this.style, (def.defaults || {})),
+                    style: Object.assign({}, this.style, def.defaults || {}),
                 };
                 if (this.tool === 'step') {
                     let maxStep = 0;
@@ -1127,6 +1131,11 @@ export class Editor {
             this.onChange('view');
             this.onChange('paint');
         } else if (name === 'zoomFit') {
+            // Before the host has sized the canvas there is nothing to fit to: fit once it has.
+            if (!(this.viewW > 60 && this.viewH > 60)) {
+                this._fitPending = true;
+                return;
+            }
             let sels = this.items.filter(i => this.selection.includes(i.id));
             let targets = sels.length > 0 ? sels : this.items;
             if (targets.length > 0) {

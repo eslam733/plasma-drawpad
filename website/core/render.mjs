@@ -293,6 +293,9 @@ export function renderPage(doc, pageIndex, opts) {
 
     if (opts.grid && opts.viewport) {
         let size = opts.gridSize || 16;
+        // Zoomed out, use every 2nd, 4th... dot so dots stay >= 12 px apart on screen;
+        // at 10% zoom the full grid would be hundreds of thousands of dots per repaint.
+        while (size * opts.zoom < 12) size *= 2;
         let vp = opts.viewport;
         let d = [];
         let r = 1 / opts.zoom;

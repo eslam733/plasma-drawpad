@@ -270,3 +270,35 @@ tests.push({
         }
     },
 });
+
+tests.push({
+    name: 'sanity: grid stays a few thousand dots at 10% zoom',
+    fn() {
+        const ed = newEditor();
+        ed.setViewport(1896, 884);
+        ed.page.view.zoom = 0.1;
+        const ops = ed.render(THEME, {grid: true});
+        const grid = ops[0];
+        const dots = grid.d.filter(seg => seg[0] === 'M').length;
+        assert(dots < 20000, `grid has ${dots} dots at 10% zoom`);
+        ed.page.view.zoom = 1;
+        const full = ed.render(THEME, {grid: true})[0].d.filter(seg => seg[0] === 'M').length;
+        assert(full > 1000, `grid at 100% should keep every 16 px dot, has ${full}`);
+    },
+});
+
+tests.push({
+    name: 'sanity: zoom to fit before the canvas has a size waits for it',
+    fn() {
+        const ed = new Editor({measure, onChange: () => {}});
+        ed.setViewport(0, 0);
+        drag(ed, 'rect', 100, 100, 260, 200);
+        ed.command('zoomFit');
+        assert(ed.page.view.zoom > 0.5, `fit with no canvas set zoom to ${ed.page.view.zoom}`);
+        ed.setViewport(1000, 700);
+        assert(
+            ed.page.view.zoom > 1,
+            `fit did not run once the canvas was sized (zoom ${ed.page.view.zoom})`
+        );
+    },
+});
