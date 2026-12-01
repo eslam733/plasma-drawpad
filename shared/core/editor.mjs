@@ -7,6 +7,9 @@ import {parseMermaid, toMermaid} from './mermaid.mjs';
 import {toSVG} from './svg.mjs';
 import {renderPage, exportOps} from './render.mjs';
 
+// Used by exports when the host does not pass its own colors.
+const DEFAULT_THEME = {ink: [0.14, 0.15, 0.16, 1], paper: [1, 1, 1, 1], accent: [0.21, 0.52, 0.89, 1]};
+
 export const SHORTCUTS = [
     {keys: 'V', action: 'Select'},
     {keys: 'H', action: 'Hand / Pan'},
@@ -360,10 +363,10 @@ export class Editor {
         } else if (this.tool === 'pen') {
             this._dragState = {
                 type: 'pen',
-                draft: {type: 'pen', id: newId(), points: [w.x, w.y], style: {...this.style}},
+                draft: {type: 'pen', id: newId(), points: [w.x, w.y], style: Object.assign({}, this.style)},
             };
         } else if (this.tool === 'line' || this.tool === 'arrow') {
-            let st = {...this.style};
+            let st = Object.assign({}, this.style);
             let draft = {
                 type: 'connector',
                 id: newId(),
@@ -392,7 +395,7 @@ export class Editor {
                     y: w.y,
                     w: 200,
                     h: 50,
-                    style: {...this.style},
+                    style: Object.assign({}, this.style),
                 };
                 normalizeItem(draft);
                 this.checkpoint();
@@ -417,7 +420,7 @@ export class Editor {
                     y: snapH - h0 / 2,
                     w: w0,
                     h: h0,
-                    style: {...this.style, ...(def.defaults || {})},
+                    style: Object.assign({}, this.style, (def.defaults || {})),
                 };
                 if (this.tool === 'step') {
                     let maxStep = 0;
@@ -957,7 +960,7 @@ export class Editor {
                     y: this.page.view.y + this.viewH / 2 / this.page.view.zoom,
                     w: 200,
                     h: 50,
-                    style: {...this.style},
+                    style: Object.assign({}, this.style),
                 };
                 normalizeItem(draft);
                 this.doc.pages[this.pageIndex].shapes.push(draft);
@@ -1086,12 +1089,12 @@ export class Editor {
             this.tool = arg;
             this.onChange('tool');
         } else if (name === 'setStyle') {
-            this.style = {...this.style, ...arg};
+            this.style = Object.assign({}, this.style, arg);
             if (this.selection.length > 0) {
                 this.checkpoint();
                 for (let id of this.selection) {
                     let it = this.items.find(i => i.id === id);
-                    if (it && !it.locked) it.style = {...it.style, ...arg};
+                    if (it && !it.locked) it.style = Object.assign({}, it.style, arg);
                 }
                 this._updateDoc();
             }
@@ -1225,7 +1228,7 @@ export class Editor {
                 y: cy - h / 2,
                 w,
                 h,
-                style: {...this.style},
+                style: Object.assign({}, this.style),
             };
             normalizeItem(draft);
             this.doc.pages[this.pageIndex].shapes.push(draft);
@@ -1248,7 +1251,7 @@ export class Editor {
             let {ops, bounds} = exportOps(this.doc, this.pageIndex, {
                 selectionIds: arg.selectionOnly ? this.selection : null,
                 transparent: arg.transparent,
-                theme: arg.theme,
+                theme: arg.theme || DEFAULT_THEME,
                 measure: this.measure,
             });
             return toSVG({ops, bounds});
@@ -1256,7 +1259,7 @@ export class Editor {
             return exportOps(this.doc, this.pageIndex, {
                 selectionIds: arg.selectionOnly ? this.selection : null,
                 transparent: arg.transparent,
-                theme: arg.theme,
+                theme: arg.theme || DEFAULT_THEME,
                 measure: this.measure,
             });
         } else if (name === 'edit') {
