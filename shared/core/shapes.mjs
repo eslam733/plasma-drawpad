@@ -135,6 +135,11 @@ export var CATALOG = [
         },
         function (w, h) {
             return [arcPath(w / 2, Math.min(h / 4, w / 2), w / 2, Math.min(h / 4, w / 2), 0, Math.PI)];
+        },
+        function (w, h) {
+            // below the front rim, so the label never crosses it
+            var d = Math.min(h / 4, w / 2);
+            return {x: w * 0.1, y: 2 * d, w: w * 0.8, h: Math.max(h - 2.5 * d, h * 0.3)};
         }
     ),
     def(

@@ -175,3 +175,53 @@ tests.push({
         checkFinite(ed.render(THEME, {grid: true}), 'catalog selected');
     },
 });
+
+tests.push({
+    name: 'sanity: zoom to fit centres connected shapes far from the origin',
+    fn() {
+        const {ed} = connectorScene('elbow', false);
+        for (const s of ed.page.shapes) {
+            s.x += 2000;
+            s.y += 1500;
+        }
+        ed.command('deselect');
+        ed.command('zoomFit');
+        const v = ed.page.view;
+        const shapes = ed.page.shapes.filter(s => s.type !== 'connector');
+        const minX = Math.min(...shapes.map(s => s.x)), maxX = Math.max(...shapes.map(s => s.x + s.w));
+        const minY = Math.min(...shapes.map(s => s.y)), maxY = Math.max(...shapes.map(s => s.y + s.h));
+        const left = (minX - v.x) * v.zoom, right = ed.viewW - (maxX - v.x) * v.zoom;
+        const top = (minY - v.y) * v.zoom, bottom = ed.viewH - (maxY - v.y) * v.zoom;
+        assert(Math.abs(left - right) < 2 && Math.abs(top - bottom) < 2,
+            `fit is off-centre: left ${left.toFixed(1)} right ${right.toFixed(1)} top ${top.toFixed(1)} bottom ${bottom.toFixed(1)}`);
+    },
+});
+
+tests.push({
+    name: 'sanity: new connectors use the chosen route and arrowheads',
+    fn() {
+        const ed = newEditor();
+        drag(ed, 'arrow', 100, 100, 300, 200);
+        let c = ed.page.shapes[ed.page.shapes.length - 1];
+        assert(c.route === 'straight' && c.startHead === 'none' && c.endHead === 'arrow', 'arrow defaults changed');
+        ed.command('deselect');
+        ed.command('setConnector', {route: 'elbow', startHead: 'circle', endHead: 'triangle'});
+        drag(ed, 'arrow', 100, 300, 300, 400);
+        c = ed.page.shapes[ed.page.shapes.length - 1];
+        assert(c.route === 'elbow', `route is ${c.route}, expected elbow`);
+        assert(c.startHead === 'circle' && c.endHead === 'triangle', `heads are ${c.startHead}/${c.endHead}`);
+    },
+});
+
+tests.push({
+    name: 'sanity: database label sits below the front rim',
+    fn() {
+        for (const [w, h] of [[160, 112], [160, 80], [100, 160]]) {
+            const def = CATALOG.find(d => d.type === 'db');
+            const rimBottom = Math.max(...points(def.details(w, h, {})[0]).map(p => p[1]));
+            const tb = def.textBox(w, h);
+            assert(tb.y >= rimBottom - 0.5, `${w}x${h}: text box top ${tb.y} is above the rim bottom ${rimBottom}`);
+            assert(tb.y + tb.h <= h + 0.5 && tb.h > 0, `${w}x${h}: text box leaves the shape`);
+        }
+    },
+});

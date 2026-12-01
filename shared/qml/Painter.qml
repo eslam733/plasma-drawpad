@@ -1,70 +1,111 @@
 import QtQuick 2.15
 
+// Paints the shared core's display list with Canvas2D and turns mouse, wheel and
+// keyboard input into Editor calls. Coordinates passed to the editor are in this
+// item's pixels; the editor applies the page view (pan/zoom) itself.
 Canvas {
     id: canvas
-    property var ed
-    property var theme
-    property bool showGrid: true
 
-    onWidthChanged: if (ed) { ed.setViewport(width, height); requestPaint() }
-    onHeightChanged: if (ed) { ed.setViewport(width, height); requestPaint() }
+    property var pad
+    property var ed: pad ? pad.ed : null
+    property int rev: pad ? pad.rev : 0
+
+    focus: true
+    onRevChanged: requestPaint()
+    onWidthChanged: resize()
+    onHeightChanged: resize()
+
+    // Keep the point under the canvas centre still when bars appear or wrap.
+    function resize() {
+        if (!ed || width <= 0 || height <= 0)
+            return
+        var v = ed.page.view
+        if (ed.viewW > 0 && ed.viewH > 0) {
+            v.x += (ed.viewW - width) / 2 / v.zoom
+            v.y += (ed.viewH - height) / 2 / v.zoom
+        }
+        ed.setViewport(width, height)
+        requestPaint()
+    }
+
+    function rgba(c) {
+        var a = c[3] === undefined ? 1 : c[3]
+        return "rgba(" + Math.round(c[0] * 255) + "," + Math.round(c[1] * 255) + "," + Math.round(c[2] * 255) + "," + a + ")"
+    }
+
+    function cssFont(size, bold) {
+        return (bold ? "bold " : "") + size + "px \"" + pad.fontFamily + "\""
+    }
+
+    function tracePath(ctx, d) {
+        ctx.beginPath()
+        for (var i = 0; i < d.length; i++) {
+            var s = d[i]
+            if (s[0] === "M")
+                ctx.moveTo(s[1], s[2])
+            else if (s[0] === "L")
+                ctx.lineTo(s[1], s[2])
+            else if (s[0] === "C")
+                ctx.bezierCurveTo(s[1], s[2], s[3], s[4], s[5], s[6])
+            else if (s[0] === "Z")
+                ctx.closePath()
+        }
+    }
+
+    function paintText(ctx, op) {
+        ctx.save()
+        if (op.rot) {
+            ctx.translate(op.cx, op.cy)
+            ctx.rotate(op.rot)
+            ctx.translate(-op.cx, -op.cy)
+        }
+        ctx.fillStyle = rgba(op.color)
+        ctx.font = cssFont(op.size, op.bold)
+        ctx.textAlign = op.align
+        ctx.textBaseline = "top"
+        var x = op.align === "left" ? op.x : op.align === "right" ? op.x + op.w : op.x + op.w / 2
+        for (var k = 0; k < op.lines.length; k++)
+            ctx.fillText(op.lines[k], x, op.y + k * op.lineHeight)
+        ctx.restore()
+    }
+
+    function paintImage(ctx, op) {
+        if (!isImageLoaded(op.src)) {
+            loadImage(op.src)
+            return
+        }
+        ctx.save()
+        if (op.rot) {
+            ctx.translate(op.x + op.w / 2, op.y + op.h / 2)
+            ctx.rotate(op.rot)
+            ctx.translate(-(op.x + op.w / 2), -(op.y + op.h / 2))
+        }
+        ctx.drawImage(op.src, op.x, op.y, op.w, op.h)
+        ctx.restore()
+    }
 
     function paintOps(ctx, ops) {
         for (var i = 0; i < ops.length; i++) {
             var op = ops[i]
-            if (op.op === 'path') {
-                ctx.beginPath()
-                for (var j = 0; j < op.d.length; j++) {
-                    var s = op.d[j]
-                    if (s[0] === 'M') ctx.moveTo(s[1], s[2])
-                    else if (s[0] === 'L') ctx.lineTo(s[1], s[2])
-                    else if (s[0] === 'C') ctx.bezierCurveTo(s[1], s[2], s[3], s[4], s[5], s[6])
-                    else if (s[0] === 'Z') ctx.closePath()
-                }
+            if (op.op === "path") {
+                tracePath(ctx, op.d)
                 if (op.fill) {
-                    var fc = op.fill.color
-                    ctx.fillStyle = "rgba(" + Math.round(fc[0]*255) + "," + Math.round(fc[1]*255) + "," + Math.round(fc[2]*255) + "," + (fc[3]!==undefined?fc[3]:1) + ")"
+                    ctx.fillStyle = rgba(op.fill.color)
                     ctx.fill()
                 }
                 if (op.stroke) {
-                    var sc = op.stroke.color
-                    ctx.strokeStyle = "rgba(" + Math.round(sc[0]*255) + "," + Math.round(sc[1]*255) + "," + Math.round(sc[2]*255) + "," + (sc[3]!==undefined?sc[3]:1) + ")"
+                    ctx.strokeStyle = rgba(op.stroke.color)
                     ctx.lineWidth = op.stroke.width
                     ctx.lineCap = op.stroke.cap || "round"
                     ctx.lineJoin = op.stroke.join || "round"
                     ctx.setLineDash(op.stroke.dash || [])
                     ctx.stroke()
+                    ctx.setLineDash([])
                 }
-            } else if (op.op === 'text') {
-                ctx.save()
-                if (op.rot) {
-                    ctx.translate(op.cx, op.cy)
-                    ctx.rotate(op.rot)
-                    ctx.translate(-op.cx, -op.cy)
-                }
-                var tc = op.color
-                ctx.fillStyle = "rgba(" + Math.round(tc[0]*255) + "," + Math.round(tc[1]*255) + "," + Math.round(tc[2]*255) + "," + (tc[3]!==undefined?tc[3]:1) + ")"
-                ctx.font = (op.bold ? "bold " : "") + op.size + "px sans-serif"
-                ctx.textAlign = op.align
-                ctx.textBaseline = "top"
-                var tx = op.align === 'left' ? op.x : (op.align === 'right' ? op.x + op.w : op.x + op.w / 2)
-                for (var k = 0; k < op.lines.length; k++) {
-                    ctx.fillText(op.lines[k], tx, op.y + k * op.lineHeight)
-                }
-                ctx.restore()
-            } else if (op.op === 'image') {
-                ctx.save()
-                if (op.rot) {
-                    ctx.translate(op.x + op.w/2, op.y + op.h/2)
-                    ctx.rotate(op.rot)
-                    ctx.translate(-(op.x + op.w/2), -(op.y + op.h/2))
-                }
-                if (canvas.isImageLoaded(op.src)) {
-                    ctx.drawImage(op.src, op.x, op.y, op.w, op.h)
-                } else {
-                    canvas.loadImage(op.src)
-                }
-                ctx.restore()
+            } else if (op.op === "text") {
+                paintText(ctx, op)
+            } else if (op.op === "image") {
+                paintImage(ctx, op)
             }
         }
     }
@@ -72,109 +113,154 @@ Canvas {
     onImageLoaded: requestPaint()
 
     onPaint: {
-        if (!ed) return
         var ctx = getContext("2d")
         ctx.reset()
+        if (!ed)
+            return
+        ctx.fillStyle = rgba(pad.theme.paper)
+        ctx.fillRect(0, 0, width, height)
         var view = ed.page.view
         ctx.save()
         ctx.scale(view.zoom, view.zoom)
         ctx.translate(-view.x, -view.y)
-        var ops = ed.render(theme, {grid: showGrid})
-        paintOps(ctx, ops)
+        paintOps(ctx, ed.render(pad.theme, {grid: pad.showGrid}))
         ctx.restore()
     }
 
+    // Input
+
+    function pointerEvent(mouse, buttons) {
+        var button = "left"
+        if (buttons & Qt.MiddleButton)
+            button = "middle"
+        else if (buttons & Qt.RightButton)
+            button = "right"
+        return {
+            button: button,
+            shift: (mouse.modifiers & Qt.ShiftModifier) !== 0,
+            ctrl: (mouse.modifiers & Qt.ControlModifier) !== 0,
+            alt: (mouse.modifiers & Qt.AltModifier) !== 0,
+            time: Date.now()
+        }
+    }
+
     MouseArea {
+        id: mouseArea
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         hoverEnabled: true
-
-        function getButton(mouse) {
-            if (mouse.button === Qt.LeftButton) return 'left'
-            if (mouse.button === Qt.MiddleButton) return 'middle'
-            if (mouse.button === Qt.RightButton) return 'right'
-            return 'left'
+        cursorShape: {
+            var tool = canvas.pad ? canvas.pad.activeTool : "select"
+            if (tool === "hand")
+                return Qt.OpenHandCursor
+            if (tool === "text")
+                return Qt.IBeamCursor
+            if (tool === "select")
+                return Qt.ArrowCursor
+            return Qt.CrossCursor
         }
 
-        function getMods(mouse) {
-            var mods = 0
-            if (mouse.modifiers & Qt.ShiftModifier) mods |= 1
-            if (mouse.modifiers & Qt.ControlModifier) mods |= 2
-            if (mouse.modifiers & Qt.AltModifier) mods |= 4
-            return mods
+        onPressed: function (mouse) {
+            canvas.forceActiveFocus()
+            if (!canvas.ed)
+                return
+            // The core drops an open text edit on pointer down; keep what was typed.
+            canvas.pad.commitOpenEdit()
+            canvas.pad.beginGesture()
+            canvas.ed.pointerDown(mouse.x, mouse.y, canvas.pointerEvent(mouse, mouse.button))
         }
-
-        onPressed: function(mouse) {
-            pad.forceActiveFocus()
-            if (ed) ed.pointerDown(mouse.x, mouse.y, {button: getButton(mouse), time: Date.now(), mods: getMods(mouse)})
+        onPositionChanged: function (mouse) {
+            if (canvas.ed)
+                canvas.ed.pointerMove(mouse.x, mouse.y, canvas.pointerEvent(mouse, mouse.buttons))
         }
-        onPositionChanged: function(mouse) {
-            if (ed) ed.pointerMove(mouse.x, mouse.y, {button: getButton(mouse), time: Date.now(), mods: getMods(mouse)})
+        onReleased: function (mouse) {
+            if (!canvas.ed)
+                return
+            canvas.ed.pointerUp(mouse.x, mouse.y, canvas.pointerEvent(mouse, mouse.button))
+            canvas.pad.endGesture()
         }
-        onReleased: function(mouse) {
-            if (ed) ed.pointerUp(mouse.x, mouse.y, {button: getButton(mouse), time: Date.now(), mods: getMods(mouse)})
+        onCanceled: {
+            if (canvas.pad)
+                canvas.pad.endGesture()
         }
-        onWheel: function(wheel) {
-            if (ed) {
-                var dx = wheel.angleDelta.x ? -wheel.angleDelta.x / 8 : 0
-                var dy = wheel.angleDelta.y ? -wheel.angleDelta.y / 8 : 0
-                ed.wheel(wheel.x, wheel.y, dx, dy, {time: Date.now(), mods: getMods(wheel)})
+        onWheel: function (wheel) {
+            if (!canvas.ed)
+                return
+            var dx = wheel.pixelDelta.x !== 0 ? -wheel.pixelDelta.x : -wheel.angleDelta.x / 4
+            var dy = wheel.pixelDelta.y !== 0 ? -wheel.pixelDelta.y : -wheel.angleDelta.y / 4
+            var ev = {
+                ctrl: (wheel.modifiers & Qt.ControlModifier) !== 0,
+                shift: (wheel.modifiers & Qt.ShiftModifier) !== 0,
+                time: Date.now()
             }
+            if (ev.shift && !ev.ctrl && dx === 0) {
+                dx = dy
+                dy = 0
+            }
+            canvas.ed.wheel(wheel.x, wheel.y, dx, dy, ev)
         }
     }
 
-    Keys.onPressed: function(event) {
-        if (!ed) return
-        var name = ""
-        var isShift = event.modifiers & Qt.ShiftModifier
-        var isCtrl = event.modifiers & Qt.ControlModifier
-
-        if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) name = "Del/Bksp"
-        else if (event.key === Qt.Key_Escape) name = "Esc"
-        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_F2) name = "Enter/F2"
-        else if (event.key === Qt.Key_Left) name = "ArrowLeft"
-        else if (event.key === Qt.Key_Right) name = "ArrowRight"
-        else if (event.key === Qt.Key_Up) name = "ArrowUp"
-        else if (event.key === Qt.Key_Down) name = "ArrowDown"
-        else if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z) {
-            name = String.fromCharCode(event.key)
-            if (isCtrl && isShift) name = "Ctrl+Shift+" + name
-            else if (isCtrl) name = "Ctrl+" + name
+    function keyName(event) {
+        switch (event.key) {
+        case Qt.Key_Delete: return "delete"
+        case Qt.Key_Backspace: return "backspace"
+        case Qt.Key_Escape: return "escape"
+        case Qt.Key_Return:
+        case Qt.Key_Enter: return "enter"
+        case Qt.Key_F2: return "f2"
+        case Qt.Key_Left: return "left"
+        case Qt.Key_Right: return "right"
+        case Qt.Key_Up: return "up"
+        case Qt.Key_Down: return "down"
+        case Qt.Key_Space: return "space"
+        case Qt.Key_BracketLeft:
+        case Qt.Key_BraceLeft: return "["
+        case Qt.Key_BracketRight:
+        case Qt.Key_BraceRight: return "]"
+        case Qt.Key_Equal:
+        case Qt.Key_Plus: return "="
+        case Qt.Key_Minus:
+        case Qt.Key_Underscore: return "-"
+        case Qt.Key_Question: return "?"
+        case Qt.Key_Slash: return (event.modifiers & Qt.ShiftModifier) ? "?" : "/"
         }
-        else if (event.key === Qt.Key_Equal || event.key === Qt.Key_Plus) name = "Ctrl+="
-        else if (event.key === Qt.Key_Minus) name = "Ctrl+-"
-        else if (event.key === Qt.Key_0) name = "Ctrl+0"
-        else if (event.key === Qt.Key_1) name = "Ctrl+1"
-        else if (event.key === Qt.Key_BracketRight) name = "Ctrl+]"
-        else if (event.key === Qt.Key_BracketLeft) name = "Ctrl+["
-        else if (event.key === Qt.Key_Question || event.key === Qt.Key_Slash) name = "?"
-
-        if (name === "Ctrl+S") { pad.exportPng(); event.accepted = true; return }
-        if (name === "Ctrl+Shift+S") { pad.exportSvg(); event.accepted = true; return }
-        if (name === "Ctrl+Shift+C") { pad.copyPng(); event.accepted = true; return }
-        if (name === "Ctrl+C" || name === "Ctrl+X") {
-            var res = ed.key(name, {mods: isShift ? 1 : 0})
-            if (res && pad.host) pad.host.copyText(res)
-            event.accepted = true; return
-        }
-        if (name === "Ctrl+V") {
-            if (pad.host) pad.host.readClipboardText(function(text) {
-                if (text) ed.command('paste', text)
-            })
-            event.accepted = true; return
-        }
-
-        if (name) {
-            if (ed.key(name, {mods: isShift ? 1 : 0})) {
-                event.accepted = true
-            }
-        }
+        if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z)
+            return String.fromCharCode(event.key).toLowerCase()
+        if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9)
+            return String.fromCharCode(event.key)
+        return ""
     }
 
-    Keys.onReleased: function(event) {
-        if (!ed) return
-        var name = ""
-        if (event.key >= Qt.Key_A && event.key <= Qt.Key_Z) name = String.fromCharCode(event.key)
-        if (name) ed.keyUp(name)
+    Keys.onPressed: function (event) {
+        if (!ed)
+            return
+        var name = keyName(event)
+        if (!name)
+            return
+        var ev = {
+            shift: (event.modifiers & Qt.ShiftModifier) !== 0,
+            ctrl: (event.modifiers & Qt.ControlModifier) !== 0,
+            alt: (event.modifiers & Qt.AltModifier) !== 0,
+            time: Date.now()
+        }
+        if (pad.hostKey(name, ev)) {
+            event.accepted = true
+            return
+        }
+        if (name === "space" && event.isAutoRepeat) {
+            event.accepted = true
+            return
+        }
+        if (ed.key(name, ev))
+            event.accepted = true
+    }
+
+    Keys.onReleased: function (event) {
+        if (!ed || event.isAutoRepeat)
+            return
+        var name = keyName(event)
+        if (name)
+            ed.keyUp(name)
     }
 }

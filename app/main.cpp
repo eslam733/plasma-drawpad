@@ -17,8 +17,8 @@ int main(int argc, char *argv[])
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
         QQuickStyle::setStyle(QStringLiteral("Fusion"));
 
-    qmlRegisterSingletonType<HostApp>("DrawPad.Host", 1, 0, "HostApp", [](QQmlEngine*, QJSEngine*) -> QObject* {
-        return new HostApp();
+    qmlRegisterSingletonType<HostApp>("DrawPad.Host", 1, 0, "HostApp", [](QQmlEngine*, QJSEngine* js) -> QObject* {
+        return new HostApp(js);
     });
 
     QQmlApplicationEngine engine;

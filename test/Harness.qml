@@ -3,9 +3,13 @@ import QtQuick.Window 2.15
 import "../shared/qml" as Shared
 import "config.js" as Config
 
+// Loads DrawPad with an in-memory host, draws a small diagram, then writes
+// ui.png (the whole window) and the PNG export into Config.outDir.
 Window {
-    width: 900; height: 700; visible: true
+    width: 1000; height: 720; visible: true
     readonly property bool dark: Config.dark
+
+    property var files: ({})
 
     Rectangle {
         id: background
@@ -16,55 +20,63 @@ Window {
             id: pad
             anchors.fill: parent
             anchors.margins: 8
-            
-            inkColor: dark ? "#fcfcfc" : "#232629"
-            paperColor: dark ? "#1b1e20" : "#ffffff"
-            
+
+            themeInk: dark ? "#fcfcfc" : "#232629"
+            themePaper: dark ? "#1b1e20" : "#ffffff"
+            uiTextColor: dark ? "#fcfcfc" : "#232629"
+            showPinButton: true
+            hostName: "harness"
+
             host: QtObject {
                 property string dataDir: Config.outDir
                 property string picturesDir: Config.outDir
                 property string documentsDir: Config.outDir
-                function readFile(path, cb) { cb(null) }
-                function writeFile(path, text, cb) { cb(true) }
-                function listDir(path, cb) { cb([]) }
-                function removeFile(path) {}
-                function mkdir(path) {}
+                function readFile(path, cb) { cb(files[path] || "") }
+                function writeFile(path, text, cb) { files[path] = text; if (cb) cb(true) }
+                function listDir(path, cb) {
+                    var out = []
+                    for (var k in files)
+                        if (k.indexOf(path + "/") === 0)
+                            out.push(k.slice(path.length + 1))
+                    cb(out)
+                }
+                function removeFile(path, cb) { delete files[path]; if (cb) cb(true) }
+                function mkdir(path, cb) { if (cb) cb(true) }
                 function copyText(text) {}
                 function readClipboardText(cb) { cb("") }
                 function copyImage(img) {}
             }
-            
+
             onExported: function (path, ok) {
-                console.log("EXPORTED", path, ok)
-                background.grabToImage(function (r) { r.saveToFile(Config.outDir + "/ui.png"); Qt.quit() })
+                console.log("EXPORTED", path, ok, pad.ed.viewW, pad.ed.viewH)
+                if (!ok)
+                    console.log("FAIL export")
+                background.grabToImage(function (r) {
+                    r.saveToFile(Config.outDir + "/ui.png")
+                    Qt.quit()
+                })
             }
         }
     }
 
     Timer {
-        running: true; interval: 400
+        running: true; interval: 500
         onTriggered: {
-            if (pad.ed) {
-                // Box 1
-                pad.ed.command("setTool", "rect")
-                pad.ed.pointerDown(100, 100, {button: 'left', time: 0})
-                pad.ed.pointerUp(100, 100, {button: 'left', time: 50})
-
-                // Box 2
-                pad.ed.command("setTool", "ellipse")
-                pad.ed.pointerDown(300, 100, {button: 'left', time: 100})
-                pad.ed.pointerUp(300, 100, {button: 'left', time: 150})
-
-                // Bound arrow
-                pad.ed.command("setTool", "arrow")
-                pad.ed.pointerDown(100, 100, {button: 'left', time: 200})
-                pad.ed.pointerMove(300, 100, {button: 'left'})
-                pad.ed.pointerUp(300, 100, {button: 'left', time: 300})
-
-                // Template
-                pad.ed.command("applyTemplate", "microservices")
-                pad.exportPng()
+            var ed = pad.ed
+            if (!ed) {
+                console.log("FAIL no editor")
+                Qt.quit()
+                return
             }
+            ed.command("applyTemplate", "microservices")
+            ed.command("addPage", "Notes")
+            ed.command("switchPage", 0)
+            ed.command("selectAll")
+            ed.command("zoomFit")
+            if (!pad.hasSelection)
+                console.log("FAIL selection bar state")
+            console.log("VIEW", ed.viewW, ed.viewH, JSON.stringify(ed.page.view))
+            pad.exportPng(false, Config.outDir + "/export.png")
         }
     }
 }

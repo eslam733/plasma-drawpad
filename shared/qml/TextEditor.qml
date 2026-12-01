@@ -1,45 +1,64 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 
-Item {
-    id: overlay
-    property var ed
-    anchors.fill: parent
+// Multi-line editor shown over the canvas while the core asks for text (ed.editing).
+// Enter commits, Shift+Enter adds a line, Esc cancels.
+TextArea {
+    id: area
 
-    TextArea {
-        id: textArea
-        visible: ed && ed.editing
-        text: ed && ed.editing ? ed.editing.text : ""
-        x: ed && ed.editing ? ed.editing.rect.x : 0
-        y: ed && ed.editing ? ed.editing.rect.y : 0
-        width: ed && ed.editing ? ed.editing.rect.w : 100
-        height: ed && ed.editing ? ed.editing.rect.h : 30
-        wrapMode: TextArea.Wrap
-        font.pixelSize: ed && ed.editing ? ed.editing.style.fontSize : 14
-        font.bold: ed && ed.editing ? ed.editing.style.bold : false
-        horizontalAlignment: ed && ed.editing ? (ed.editing.style.align === 'center' ? Text.AlignHCenter : (ed.editing.style.align === 'right' ? Text.AlignRight : Text.AlignLeft)) : Text.AlignLeft
-        background: Rectangle { color: "transparent"; border.color: pad.accentColor }
-        color: pad.uiTextColor
+    property var pad
+    property var editing: null
 
-        onVisibleChanged: {
-            if (visible) {
-                forceActiveFocus()
-                cursorPosition = text.length
-            }
+    visible: editing !== null
+    x: editing ? editing.rect.x : 0
+    y: editing ? editing.rect.y : 0
+    width: editing ? Math.max(120, editing.rect.w) : 120
+    height: editing ? Math.max(contentHeight + topPadding + bottomPadding, editing.rect.h) : 32
+    padding: 4
+    wrapMode: TextEdit.Wrap
+    selectByMouse: true
+    font.family: pad ? pad.fontFamily : "sans-serif"
+    font.pixelSize: editing ? editing.fontSize * (pad && pad.ed ? pad.ed.page.view.zoom : 1) : 14
+    font.bold: editing ? editing.bold : false
+    horizontalAlignment: {
+        if (!editing)
+            return TextEdit.AlignLeft
+        if (editing.align === "center")
+            return TextEdit.AlignHCenter
+        if (editing.align === "right")
+            return TextEdit.AlignRight
+        return TextEdit.AlignLeft
+    }
+    color: pad ? pad.inkColor : "black"
+    background: Rectangle {
+        color: pad ? pad.paperColor : "white"
+        border.color: pad ? pad.accentColor : "steelblue"
+        border.width: 1.5
+        radius: 3
+    }
+
+    // Set by the pad when the core starts an edit; keeps the typed text separate
+    // from the binding so typing is not overwritten.
+    function begin(request) {
+        editing = request
+        text = request.text || ""
+        forceActiveFocus()
+        selectAll()
+    }
+
+    function finish() {
+        editing = null
+    }
+
+    Keys.onPressed: function (event) {
+        if (event.key === Qt.Key_Escape) {
+            pad.cancelEdit()
+            event.accepted = true
+            return
         }
-
-        Keys.onPressed: function(event) {
-            if (event.key === Qt.Key_Escape) {
-                if (ed) ed.command("cancel")
-                event.accepted = true
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                if (event.modifiers & Qt.ShiftModifier) {
-                    // newline allowed
-                } else {
-                    if (ed) ed.command("commitText", text)
-                    event.accepted = true
-                }
-            }
+        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+            pad.commitOpenEdit()
+            event.accepted = true
         }
     }
 }

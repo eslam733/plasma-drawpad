@@ -1,320 +1,820 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import QtQuick.Window 2.15
 import "../core/index.mjs" as Core
 
+// The Draw Pad UI shared by the Plasma 5/6 widgets and the standalone app.
+// The host passes a 'host' object for files and the clipboard (see HostPlasma5.qml,
+// HostPlasma6.qml, app/host.h) plus its theme colors.
 FocusScope {
     id: pad
-    focus: true
 
-    property var host
-
-    property color inkColor: "#232629"
-    property color paperColor: "#fcfcfc"
+    // From the host
+    property var host: null
+    property color themeInk: "#232629"
+    property color themePaper: "#fcfcfc"
     property color accentColor: "#3daee9"
-    property color uiTextColor: inkColor
+    property color uiTextColor: themeInk
     property string fontFamily: "sans-serif"
     property bool showPinButton: false
     property bool pinned: false
     property bool showGrid: true
+    property string paperMode: "auto"
+    property string currentDrawing: "My drawing"
+    property string legacyJson: ""
+    property string hostName: "qml"
+
     signal pinToggled()
     signal gridToggled(bool on)
+    signal paperModeChosen(string mode)
+    signal legacyMigrated()
+    signal showRequested()
+    signal hideRequested()
+    signal toggleRequested()
     signal exported(string path, bool ok)
 
-    property var ed: null
-    property var theme: ({
-        ink: [inkColor.r, inkColor.g, inkColor.b, inkColor.a],
-        paper: [paperColor.r, paperColor.g, paperColor.b, paperColor.a],
-        accent: [accentColor.r, accentColor.g, accentColor.b, accentColor.a]
+    // Colors actually used for drawing
+    readonly property color inkColor: paperMode === "light" ? "#232629" : paperMode === "dark" ? "#f2f2f2" : themeInk
+    readonly property color paperColor: paperMode === "light" ? "#ffffff" : paperMode === "dark" ? "#1e1f22" : themePaper
+    readonly property var theme: ({
+        ink: [inkColor.r, inkColor.g, inkColor.b, 1],
+        paper: [paperColor.r, paperColor.g, paperColor.b, 1],
+        accent: [accentColor.r, accentColor.g, accentColor.b, 1]
     })
 
-    property string currentDrawing: "My drawing"
+    // Editor state mirrored for bindings: every core change bumps 'rev'.
+    property var ed: null
+    property int rev: 0
+    property string activeTool: "select"
+    property bool hasSelection: false
     property var drawings: []
+    property string statusText: ""
 
-    property string activeTool: ed ? ed.tool : "select"
-    property var selection: ed ? ed.selection : []
-    property bool hasSelection: selection.length > 0
+    // Storage bookkeeping
+    property string lastJson: ""
+    property bool loading: false
+    property bool dirty: false
+    property bool gestureActive: false
+    property bool reloadPending: false
 
-    Component.onCompleted: {
-        ed = new Core.Editor({
-            measure: function(text, size, bold) {
-                textMeasurer.font.pixelSize = size
-                textMeasurer.font.bold = bold
-                textMeasurer.text = text
-                return textMeasurer.implicitWidth
-            },
-            onChange: function() {
-                canvas.requestPaint()
-                activeTool = ed.tool
-                selection = ed.selection
-                hasSelection = ed.selection.length > 0
-                scheduleSave()
-                scheduleState()
-            }
-        })
-        loadDrawing(currentDrawing)
-        if (host) {
-            host.listDir(host.dataDir + "/drawpad/drawings", function(files) {
-                var list = []
-                for (var i = 0; i < files.length; i++) {
-                    if (files[i].endsWith(".drawpad")) list.push(files[i].replace(".drawpad", ""))
-                }
-                drawings = list
-            })
-        }
+    readonly property string drawpadDir: host ? host.dataDir + "/drawpad" : ""
+    readonly property string drawingsDir: drawpadDir + "/drawings"
+    readonly property string controlDir: drawpadDir + "/control"
+
+    onShowGridChanged: rev++
+    onThemeChanged: rev++
+
+    TextMetrics {
+        id: metrics
+        font.family: pad.fontFamily
     }
 
-    Text {
-        id: textMeasurer
-        visible: false
-        font.family: pad.fontFamily
+    function measure(text, size, bold) {
+        metrics.font.pixelSize = size
+        metrics.font.bold = !!bold
+        metrics.text = text
+        return metrics.advanceWidth
+    }
+
+    Component.onCompleted: {
+        ed = new Core.Editor({measure: measure, onChange: onEditorChange})
+        canvas.resize()
+        if (host) {
+            host.mkdir(drawingsDir)
+            host.mkdir(controlDir)
+        }
+        openDrawing(currentDrawing)
+        refreshDrawings()
+    }
+
+    function onEditorChange(kind) {
+        rev++
+        activeTool = ed.tool
+        hasSelection = ed.selection.length > 0
+        if (kind === "edit") {
+            if (ed.editing)
+                textEditor.begin(ed.editing)
+            else
+                textEditor.finish()
+        }
+        if (kind === "status" && ed.showShortcuts) {
+            ed.showShortcuts = false
+            shortcuts.open()
+        }
+        if ((kind === "doc" || kind === "view") && !loading) {
+            if (kind === "doc")
+                dirty = true
+            saveTimer.restart()
+        }
+        stateTimer.restart()
+    }
+
+    function showStatus(text) {
+        statusText = text
+        statusTimer.restart()
+    }
+
+    Timer {
+        id: statusTimer
+        interval: 4000
+        onTriggered: pad.statusText = ""
+    }
+
+    // Drawings
+
+    function drawingPath(name) {
+        return drawingsDir + "/" + name + ".drawpad"
+    }
+
+    function refreshDrawings() {
+        if (!host)
+            return
+        host.listDir(drawingsDir, function (files) {
+            var names = []
+            for (var i = 0; i < files.length; i++) {
+                if (files[i].slice(-8) === ".drawpad")
+                    names.push(files[i].slice(0, -8))
+            }
+            if (names.indexOf(currentDrawing) < 0)
+                names.push(currentDrawing)
+            names.sort()
+            drawings = names
+        })
+    }
+
+    function applyLoaded(json, keepView) {
+        var view = keepView ? JSON.parse(JSON.stringify(ed.page.view)) : null
+        var pageIndex = ed.pageIndex
+        loading = true
+        ed.load(json)
+        if (keepView && pageIndex < ed.doc.pages.length) {
+            ed.command("switchPage", pageIndex)
+            ed.page.view.x = view.x
+            ed.page.view.y = view.y
+            ed.page.view.zoom = view.zoom
+        } else if (ed.page.shapes.length > 0) {
+            ed.command("zoomFit")
+            ed.command("deselect")
+        }
+        loading = false
+        dirty = false
+        rev++
+        stateTimer.restart()
+    }
+
+    function openDrawing(name) {
+        commitOpenEdit()
+        if (dirty)
+            saveNow()
+        currentDrawing = name
+        lastJson = ""
+        if (!host) {
+            applyLoaded("", false)
+            return
+        }
+        host.readFile(drawingPath(name), function (content) {
+            if (content) {
+                lastJson = content
+                applyLoaded(content, false)
+                return
+            }
+            if (legacyJson && legacyJson !== "[]") {
+                // First run after updating from v1: the old drawing lived in the widget settings.
+                applyLoaded(legacyJson, false)
+                dirty = true
+                saveNow()
+                legacyMigrated()
+                showStatus("Moved your previous drawing into “" + name + "”")
+                return
+            }
+            applyLoaded("", false)
+        })
+    }
+
+    function newDrawing(name) {
+        if (drawings.indexOf(name) >= 0) {
+            openDrawing(name)
+            return
+        }
+        commitOpenEdit()
+        if (dirty)
+            saveNow()
+        currentDrawing = name
+        applyLoaded("", false)
+        lastJson = ""
+        dirty = true
+        saveNow()
+        refreshDrawings()
+    }
+
+    function renameDrawing(name) {
+        if (!host || name === currentDrawing)
+            return
+        var oldPath = drawingPath(currentDrawing)
+        currentDrawing = name
+        dirty = true
+        saveNow()
+        host.removeFile(oldPath)
+        refreshDrawings()
+    }
+
+    function deleteDrawing() {
+        if (!host)
+            return
+        host.removeFile(drawingPath(currentDrawing))
+        dirty = false
+        var others = drawings.filter(function (d) { return d !== currentDrawing })
+        currentDrawing = others.length > 0 ? others[0] : "My drawing"
+        openDrawing(currentDrawing)
+        refreshDrawings()
+    }
+
+    // Saves only real local changes, and never over a newer version on disk: if the
+    // file changed since we last read or wrote it (an agent or another pad edited
+    // it), that version is loaded instead.
+    function saveNow() {
+        if (!host || loading)
+            return
+        var json = Core.stringifyDoc(ed.doc)
+        if (json === lastJson) {
+            dirty = false
+            return
+        }
+        var name = currentDrawing
+        var expected = lastJson
+        host.readFile(drawingPath(name), function (disk) {
+            if (name !== currentDrawing)
+                return
+            if (disk && disk !== expected && disk !== json) {
+                lastJson = disk
+                applyLoaded(disk, true)
+                showStatus("Reloaded: this drawing was changed outside the pad")
+                return
+            }
+            lastJson = json
+            dirty = false
+            host.writeFile(drawingPath(name), json, function (ok) {
+                if (!ok)
+                    showStatus("Could not save " + name)
+            })
+            if (drawings.indexOf(name) < 0)
+                refreshDrawings()
+        })
     }
 
     Timer {
         id: saveTimer
         interval: 500
         onTriggered: {
-            if (host && ed) {
-                var json = Core.stringifyDoc(ed.doc)
-                host.writeFile(host.dataDir + "/drawpad/drawings/" + currentDrawing + ".drawpad", json, function(ok) {})
-            }
+            if (pad.gestureActive || textEditor.visible)
+                restart()
+            else
+                pad.saveNow()
         }
     }
-    function scheduleSave() { saveTimer.restart() }
 
+    // Reload when another program (an AI agent through MCP, another pad) changes the
+    // open drawing on disk.
     Timer {
-        id: stateTimer
-        interval: 300
-        onTriggered: {
-            if (host && ed) {
-                var state = {
-                    host: "qml",
-                    pid: 0,
-                    drawing: currentDrawing,
-                    page: ed.pageIndex,
-                    pages: ed.doc.pages.length,
-                    tool: ed.tool,
-                    selection: ed.selection,
-                    view: ed.page.view,
-                    viewport: {w: canvas.width, h: canvas.height},
-                    grid: showGrid,
-                    snap: ed.snap,
-                    theme: "light",
-                    visible: true,
-                    time: Date.now()
-                }
-                host.writeFile(host.dataDir + "/drawpad/state.json", JSON.stringify(state), function(){})
+        id: watchTimer
+        interval: 1000
+        running: pad.host !== null
+        repeat: true
+        onTriggered: pad.checkDisk()
+    }
+
+    function checkDisk() {
+        if (!host || loading || dirty)
+            return
+        var name = currentDrawing
+        host.readFile(drawingPath(name), function (disk) {
+            if (!disk || name !== currentDrawing || disk === lastJson)
+                return
+            if (gestureActive || textEditor.visible) {
+                reloadPending = true
+                return
             }
-        }
-    }
-    function scheduleState() { stateTimer.restart() }
-
-    function loadDrawing(name) {
-        currentDrawing = name
-        if (host) {
-            host.readFile(host.dataDir + "/drawpad/drawings/" + name + ".drawpad", function(content) {
-                if (content) {
-                    ed.load(content)
-                } else {
-                    ed.doc = Core.emptyDoc()
-                    ed.pageIndex = 0
-                    ed._updateDoc()
-                }
-                canvas.requestPaint()
-            })
-        }
-    }
-
-    function exportPng() {
-        if (!host || !ed) return
-        var res = Core.exportOps(ed.doc, ed.pageIndex, {theme: theme, measure: ed.measure})
-        exportCanvas.width = res.bounds.w
-        exportCanvas.height = res.bounds.h
-        exportCanvas.ops = res.ops
-        exportCanvas.requestPaint()
-        exportCanvas.grabToImage(function(result) {
-            var path = host.picturesDir + "/" + currentDrawing + ".png"
-            // host.copyImage might be needed? The contract says export to ~/Pictures
-            // We can save it using result.saveToFile
-            result.saveToFile(path)
-            pad.exported(path, true)
+            lastJson = disk
+            applyLoaded(disk, true)
         })
     }
 
-    function copyPng() {
-        if (!host || !ed) return
-        var res = Core.exportOps(ed.doc, ed.pageIndex, {theme: theme, measure: ed.measure})
-        exportCanvas.width = res.bounds.w
-        exportCanvas.height = res.bounds.h
-        exportCanvas.ops = res.ops
-        exportCanvas.requestPaint()
-        exportCanvas.grabToImage(function(result) {
-            host.copyImage(result.url)
+    function beginGesture() {
+        gestureActive = true
+    }
+
+    function endGesture() {
+        gestureActive = false
+        if (reloadPending) {
+            reloadPending = false
+            checkDisk()
+        }
+    }
+
+    // Give keys back to the canvas once a menu or dialog closes. Deferred, and skipped
+    // when focus moved into another text field (a dialog opened from a menu).
+    function focusCanvas() {
+        Qt.callLater(function () {
+            var item = pad.Window.activeFocusItem
+            if (item && item !== textEditor && item.visible && item.cursorPosition !== undefined)
+                return
+            canvas.forceActiveFocus()
         })
     }
 
-    function exportSvg() {
-        if (!host || !ed) return
-        var res = Core.exportOps(ed.doc, ed.pageIndex, {theme: theme, measure: ed.measure})
-        var svg = Core.toSVG(res)
-        var path = host.picturesDir + "/" + currentDrawing + ".svg"
-        host.writeFile(path, svg, function(ok) { pad.exported(path, ok) })
+    // Text editing
+
+    function commitOpenEdit() {
+        if (ed && ed.editing && textEditor.visible) {
+            var text = textEditor.text
+            textEditor.finish()
+            ed.command("commitText", text)
+            canvas.forceActiveFocus()
+        }
     }
 
-    function copySvg() {
-        if (!host || !ed) return
-        var res = Core.exportOps(ed.doc, ed.pageIndex, {theme: theme, measure: ed.measure})
-        var svg = Core.toSVG(res)
-        host.copyText(svg)
+    function cancelEdit() {
+        if (ed && ed.editing) {
+            textEditor.finish()
+            ed.command("cancelText")
+        }
+        canvas.forceActiveFocus()
     }
 
+    // Commands used by the menus and shortcuts
+
+    function applyTemplate(id) {
+        ed.command("applyTemplate", id)
+        ed.command("zoomFit")
+    }
+
+    function importMermaid(text) {
+        var result = ed.command("importMermaid", text)
+        if (result && result.ok)
+            ed.command("zoomFit")
+        return result
+    }
+
+    function toggleGrid() {
+        showGrid = !showGrid
+        gridToggled(showGrid)
+        stateTimer.restart()
+    }
+
+    function toggleSnap() {
+        ed.snapToGrid = !ed.snapToGrid
+        rev++
+        stateTimer.restart()
+    }
+
+    function setPaperMode(mode) {
+        paperMode = mode
+        paperModeChosen(mode)
+        stateTimer.restart()
+    }
+
+    function showShortcuts() {
+        shortcuts.open()
+    }
+
+    // Keys the host handles before the core: clipboard, exports, grid, shortcut list.
+    function hostKey(name, ev) {
+        if (ev.ctrl && name === "c") {
+            copySelection(false)
+            return true
+        }
+        if (ev.ctrl && name === "x") {
+            copySelection(true)
+            return true
+        }
+        if (ev.ctrl && name === "v") {
+            pasteClipboard()
+            return true
+        }
+        if (ev.ctrl && ev.shift && name === "s") {
+            exportSvg()
+            return true
+        }
+        if (ev.ctrl && name === "s") {
+            exportPng(false)
+            return true
+        }
+        if (ev.ctrl && ev.shift && name === "c") {
+            copyPng()
+            return true
+        }
+        if (!ev.ctrl && !ev.alt && name === "g") {
+            toggleGrid()
+            return true
+        }
+        if (!ev.ctrl && name === "?") {
+            shortcuts.open()
+            return true
+        }
+        return false
+    }
+
+    function copySelection(cut) {
+        var json = ed.command(cut ? "cut" : "copy")
+        if (json && host)
+            host.copyText(json)
+    }
+
+    function pasteClipboard() {
+        if (!host) {
+            ed.command("paste")
+            return
+        }
+        host.readClipboardText(function (text) {
+            ed.command("paste", text || undefined)
+        })
+    }
+
+    // Exports
+
+    property var pendingExport: null
+
+    function renderExport(selectionOnly, transparent, done) {
+        var result = ed.command("exportOps", {selectionOnly: selectionOnly, transparent: transparent, theme: theme})
+        pendingExport = {ops: result.ops, bounds: result.bounds, done: done}
+        exportCanvas.width = Math.max(1, Math.ceil(result.bounds.w))
+        exportCanvas.height = Math.max(1, Math.ceil(result.bounds.h))
+        exportCanvas.requestPaint()
+    }
 
     Canvas {
         id: exportCanvas
         visible: false
-        property var ops: []
         onPaint: {
             var ctx = getContext("2d")
             ctx.reset()
-            canvas.paintOps(ctx, ops)
+            if (!pad.pendingExport)
+                return
+            var b = pad.pendingExport.bounds
+            ctx.save()
+            ctx.translate(-b.x, -b.y)
+            canvas.paintOps(ctx, pad.pendingExport.ops)
+            ctx.restore()
         }
-    }
-
-    Painter {
-        id: canvas
-        anchors.fill: parent
-        ed: pad.ed
-        theme: pad.theme
-        showGrid: pad.showGrid
-    }
-
-    TextEditor {
-        id: textEditor
-        ed: pad.ed
-        visible: ed && ed.editing
-    }
-
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 8
-        spacing: 8
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            Toolbar {
-                ed: pad.ed
-                activeTool: pad.activeTool
-            }
-
-            Item { Layout.fillWidth: true }
-
-            MainMenu {
-                id: mainMenu
-                pad: pad
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            visible: pad.hasSelection
-            SelectionBar {
-                ed: pad.ed
-            }
-            StyleBar {
-                ed: pad.ed
-            }
-        }
-
-        Item { Layout.fillHeight: true }
-
-        RowLayout {
-            Layout.fillWidth: true
-            PageTabs {
-                ed: pad.ed
-            }
-            Item { Layout.fillWidth: true }
-            ZoomControls {
-                ed: pad.ed
-            }
-        }
-    }
-
-    function exportMermaid() {
-        if (!host || !ed) return
-        var dir = host.documentsDir + "/Draw Pad"
-        host.mkdir(dir)
-        var mmd = Core.toMermaid(ed.page.shapes)
-        var path = dir + "/" + currentDrawing + ".mmd"
-        host.writeFile(path, mmd, function(ok) { pad.exported(path, ok) })
-    }
-
-    Timer {
-        id: controlTimer
-        interval: 400
-        running: true
-        repeat: true
-        onTriggered: {
-            if (!host) return
-            host.listDir(host.dataDir + "/drawpad/control", function(files) {
-                var cmds = []
-                for (var i = 0; i < files.length; i++) {
-                    if (files[i].startsWith("cmd-") && files[i].endsWith(".json")) {
-                        cmds.push(files[i])
-                    }
-                }
-                if (cmds.length > 0) {
-                    cmds.sort()
-                    processCmd(cmds[0])
-                }
+        onPainted: {
+            if (!pad.pendingExport)
+                return
+            var job = pad.pendingExport
+            pad.pendingExport = null
+            exportCanvas.grabToImage(function (image) {
+                job.done(image)
             })
         }
     }
 
-    function processCmd(filename) {
-        var path = host.dataDir + "/drawpad/control/" + filename
-        host.readFile(path, function(content) {
-            if (!content) return
-            try {
-                var cmd = JSON.parse(content)
-                var result = { id: cmd.id, ok: true }
-                if (cmd.kind === 'editor') {
-                    if (cmd.command === 'key') {
-                        result.value = ed.key(cmd.arg.name, cmd.arg)
-                    } else if (cmd.command === 'select') {
-                        ed.selection = cmd.arg
-                    } else {
-                        result.value = ed.command(cmd.command, cmd.arg)
-                    }
-                } else if (cmd.kind === 'ui') {
-                    if (cmd.command === 'show') pad.visible = true
-                    else if (cmd.command === 'hide') pad.visible = false
-                    else if (cmd.command === 'toggle') pad.visible = !pad.visible
-                    else if (cmd.command === 'openDrawing') loadDrawing(cmd.arg)
-                    else if (cmd.command === 'toggleGrid') showGrid = !showGrid
-                    else if (cmd.command === 'toggleSnap') ed.command('toggleSnap')
-                    else if (cmd.command === 'setTheme') { /* TODO */ }
-                    else if (cmd.command === 'showShortcuts') shortcutsOverlay.visible = true
-                    else if (cmd.command === 'exportPng') exportPng() // arg path ignored for now
-                    else if (cmd.command === 'copyPng') copyPng()
-                    else if (cmd.command === 'copySvg') copySvg()
-                    else if (cmd.command === 'ping') result.value = "pong"
-                }
-                host.writeFile(host.dataDir + "/drawpad/control/result-" + cmd.id + ".json", JSON.stringify(result), function() {
-                    host.removeFile(path)
+    function timestamp() {
+        return Qt.formatDateTime(new Date(), "yyyyMMdd-hhmmss")
+    }
+
+    function exportPng(selectionOnly, path) {
+        if (!host)
+            return
+        var target = path || host.picturesDir + "/" + currentDrawing + "-" + timestamp() + ".png"
+        renderExport(selectionOnly, false, function (image) {
+            var ok = image.saveToFile(target)
+            showStatus(ok ? "Saved " + target.replace(/^.*\//, "") : "Could not save the PNG")
+            exported(target, ok)
+        })
+    }
+
+    function copyPng() {
+        if (!host)
+            return
+        renderExport(false, false, function (image) {
+            host.copyImage(image.image)
+            showStatus("Copied the drawing as an image")
+        })
+    }
+
+    function svgText() {
+        return ed.command("exportSVG", {theme: theme})
+    }
+
+    function exportSvg() {
+        if (!host)
+            return
+        var target = host.picturesDir + "/" + currentDrawing + "-" + timestamp() + ".svg"
+        host.writeFile(target, svgText(), function (ok) {
+            showStatus(ok ? "Saved " + target.replace(/^.*\//, "") : "Could not save the SVG")
+        })
+    }
+
+    function copySvg() {
+        if (host) {
+            host.copyText(svgText())
+            showStatus("Copied the drawing as SVG")
+        }
+    }
+
+    function exportMermaid() {
+        if (!host)
+            return
+        var dir = host.documentsDir + "/Draw Pad"
+        host.mkdir(dir)
+        var target = dir + "/" + currentDrawing + ".mmd"
+        host.writeFile(target, ed.command("exportMermaid"), function (ok) {
+            showStatus(ok ? "Saved " + target.replace(/^.*\//, "") : "Could not save the Mermaid file")
+        })
+    }
+
+    function copyMermaid() {
+        if (host) {
+            host.copyText(ed.command("exportMermaid"))
+            showStatus("Copied the page as Mermaid")
+        }
+    }
+
+    // Live control channel (see docs/v2-design.md, 'Full control')
+
+    function writeState() {
+        if (!host || !ed)
+            return
+        var state = {
+            host: hostName,
+            pid: 0,
+            drawing: currentDrawing,
+            page: ed.pageIndex,
+            pages: ed.doc.pages.length,
+            tool: ed.tool,
+            selection: ed.selection,
+            view: ed.page.view,
+            viewport: {w: canvas.width, h: canvas.height},
+            grid: showGrid,
+            snap: ed.snapToGrid,
+            theme: paperMode,
+            visible: pad.visible,
+            time: Date.now()
+        }
+        host.writeFile(drawpadDir + "/state.json", JSON.stringify(state), function () {})
+    }
+
+    Timer {
+        id: stateTimer
+        interval: 300
+        onTriggered: pad.writeState()
+    }
+
+    // Heartbeat so clients can tell the pad is still running.
+    Timer {
+        interval: 5000
+        running: pad.host !== null
+        repeat: true
+        onTriggered: pad.writeState()
+    }
+
+    property bool controlBusy: false
+
+    Timer {
+        id: controlTimer
+        interval: 300
+        running: pad.host !== null
+        repeat: true
+        onTriggered: pad.pollControl()
+    }
+
+    Connections {
+        target: pad.host
+        ignoreUnknownSignals: true
+        function onControlDirChanged() {
+            pad.pollControl()
+        }
+    }
+
+    function pollControl() {
+        if (!host || controlBusy)
+            return
+        controlBusy = true
+        host.listDir(controlDir, function (files) {
+            var commands = files.filter(function (f) {
+                return f.indexOf("cmd-") === 0 && f.slice(-5) === ".json"
+            })
+            commands.sort()
+            processCommands(commands, 0)
+        })
+    }
+
+    function processCommands(names, index) {
+        if (index >= names.length) {
+            controlBusy = false
+            if (names.length > 0)
+                writeState()
+            return
+        }
+        var path = controlDir + "/" + names[index]
+        host.readFile(path, function (content) {
+            var result = runControl(content)
+            host.removeFile(path)
+            if (result.id) {
+                var resultPath = controlDir + "/result-" + result.id + ".json"
+                host.writeFile(resultPath, JSON.stringify(result), function () {
+                    processCommands(names, index + 1)
                 })
-            } catch (e) {
-                host.removeFile(path)
+            } else {
+                processCommands(names, index + 1)
             }
         })
     }
 
-    Connections {
-        target: host || null
-        ignoreUnknownSignals: true
-        function onControlDirChanged() {
-            controlTimer.triggered()
+    function runControl(content) {
+        var cmd
+        try {
+            cmd = JSON.parse(content)
+        } catch (e) {
+            return {id: null, ok: false, error: "Invalid command file"}
         }
+        var result = {id: cmd.id, ok: true}
+        try {
+            if (cmd.drawing && cmd.drawing !== currentDrawing && cmd.kind === "editor") {
+                return {id: cmd.id, ok: false, error: "Draw Pad has “" + currentDrawing + "” open, not “" + cmd.drawing + "”"}
+            }
+            if (cmd.kind === "editor")
+                result.value = runEditorControl(cmd.command, cmd.arg)
+            else if (cmd.kind === "ui")
+                result.value = runUiControl(cmd.command, cmd.arg)
+            else
+                result = {id: cmd.id, ok: false, error: "Unknown kind " + cmd.kind}
+        } catch (e) {
+            result = {id: cmd.id, ok: false, error: String(e)}
+        }
+        return result
+    }
+
+    function runEditorControl(command, arg) {
+        if (command === "key")
+            return ed.key(arg.name, arg)
+        if (command === "select") {
+            ed.selection = Array.isArray(arg) ? arg : []
+            onEditorChange("selection")
+            return ed.selection
+        }
+        if (command === "setTool")
+            return ed.command("setTool", arg)
+        var value = ed.command(command, arg)
+        return value === undefined ? true : value
+    }
+
+    function runUiControl(command, arg) {
+        switch (command) {
+        case "ping":
+            return "pong"
+        case "show":
+            showRequested()
+            return true
+        case "hide":
+            hideRequested()
+            return true
+        case "toggle":
+            toggleRequested()
+            return true
+        case "openDrawing":
+            showRequested()
+            openDrawing(typeof arg === "string" ? arg : arg.name)
+            if (arg && arg.page !== undefined)
+                ed.command("switchPage", arg.page)
+            return true
+        case "toggleGrid":
+            toggleGrid()
+            return showGrid
+        case "toggleSnap":
+            toggleSnap()
+            return ed.snapToGrid
+        case "setTheme":
+            setPaperMode(arg)
+            return paperMode
+        case "showShortcuts":
+            shortcuts.open()
+            return true
+        case "exportPng":
+            exportPng(false, arg)
+            return true
+        case "copyPng":
+            copyPng()
+            return true
+        case "copySvg":
+            copySvg()
+            return true
+        }
+        throw new Error("Unknown ui command " + command)
+    }
+
+    // Layout
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 6
+        spacing: 4
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+
+            Toolbar {
+                pad: pad
+                Layout.fillWidth: true
+            }
+            ZoomControls {
+                pad: pad
+                Layout.alignment: Qt.AlignTop
+            }
+            IconButton {
+                visible: pad.showPinButton
+                glyph: "pin"
+                tip: pad.pinned ? "Unpin (close when clicking elsewhere)" : "Pin (keep open while working elsewhere)"
+                active: pad.pinned
+                Layout.alignment: Qt.AlignTop
+                onClicked: pad.pinToggled()
+            }
+            MainMenu {
+                pad: pad
+                Layout.alignment: Qt.AlignTop
+            }
+        }
+
+        StyleBar {
+            pad: pad
+            Layout.fillWidth: true
+        }
+
+        Rectangle {
+            id: frame
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: pad.paperColor
+            radius: 4
+            border.color: Qt.rgba(pad.uiTextColor.r, pad.uiTextColor.g, pad.uiTextColor.b, 0.15)
+            clip: true
+
+            Painter {
+                id: canvas
+                anchors.fill: parent
+                anchors.margins: 1
+                pad: pad
+            }
+
+            TextEditor {
+                id: textEditor
+                pad: pad
+            }
+
+            // Floats over the canvas so selecting never resizes (and shifts) the view.
+            Rectangle {
+                id: selectionPill
+                visible: pad.hasSelection && !textEditor.visible
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 8
+                width: selectionBar.width + 12
+                height: selectionBar.height + 8
+                radius: 6
+                color: pad.themePaper
+                border.color: Qt.rgba(pad.uiTextColor.r, pad.uiTextColor.g, pad.uiTextColor.b, 0.25)
+
+                SelectionBar {
+                    id: selectionBar
+                    pad: pad
+                    anchors.centerIn: parent
+                    width: Math.min(frame.width - 28, 660)
+                }
+            }
+
+            Label {
+                anchors.centerIn: parent
+                visible: {
+                    pad.rev
+                    return pad.ed !== null && pad.ed.page.shapes.length === 0 && !textEditor.visible
+                }
+                horizontalAlignment: Text.AlignHCenter
+                color: Qt.rgba(pad.uiTextColor.r, pad.uiTextColor.g, pad.uiTextColor.b, 0.45)
+                text: "Drag to draw a box · B for a database · A for an arrow\nDouble-click a shape to label it · Menu ☰ for templates and Mermaid"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+
+            PageTabs {
+                pad: pad
+                Layout.fillWidth: true
+            }
+            Label {
+                text: pad.statusText
+                color: Qt.rgba(pad.uiTextColor.r, pad.uiTextColor.g, pad.uiTextColor.b, 0.7)
+                font.pixelSize: 12
+                elide: Text.ElideLeft
+                Layout.maximumWidth: 320
+            }
+        }
+    }
+
+    ShortcutsOverlay {
+        id: shortcuts
+        pad: pad
     }
 }

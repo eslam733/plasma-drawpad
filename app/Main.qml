@@ -18,6 +18,7 @@ ApplicationWindow {
         property string shapesJson: ""
         property string currentDrawing: "My drawing"
         property bool showGrid: true
+        property string paperMode: "auto"
         property alias windowWidth: window.width
         property alias windowHeight: window.height
     }
@@ -28,25 +29,24 @@ ApplicationWindow {
 
         host: HostApp
 
-        inkColor: window.palette.text
-        paperColor: window.palette.base
+        themeInk: window.palette.text
+        themePaper: window.palette.base
         accentColor: window.palette.highlight
         uiTextColor: window.palette.windowText
         fontFamily: Qt.application.font.family
 
         showGrid: store.showGrid
         currentDrawing: store.currentDrawing
+        paperMode: store.paperMode
+        legacyJson: store.shapesJson
+        hostName: "app"
 
         onGridToggled: function(on) { store.showGrid = on }
-
-        Component.onCompleted: {
-            if (store.shapesJson) {
-                var json = store.shapesJson
-                HostApp.writeFile(HostApp.dataDir + "/drawpad/drawings/My drawing.drawpad", json, function() {
-                    store.shapesJson = ""
-                })
-            }
-        }
+        onPaperModeChosen: function(mode) { store.paperMode = mode }
+        onLegacyMigrated: store.shapesJson = ""
+        onShowRequested: { window.show(); window.raise(); window.requestActivate() }
+        onHideRequested: window.showMinimized()
+        onToggleRequested: window.visibility === Window.Minimized ? (window.showNormal(), window.raise(), window.requestActivate()) : window.showMinimized()
 
         onCurrentDrawingChanged: {
             store.currentDrawing = currentDrawing

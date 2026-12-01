@@ -1,84 +1,277 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
+import "../core/index.mjs" as Core
 
-ToolButton {
-    id: menuBtn
+// The ☰ menu: drawings, templates, Mermaid import, export and copy, view options
+// and the shortcut list, plus the small dialogs those need.
+IconButton {
+    id: menuButton
+
     property var pad
-    contentItem: Glyph { kind: "menu"; color: pad.uiTextColor }
 
-    onClicked: menu.open()
+    glyph: "menu"
+    tip: "Menu"
+    onClicked: menu.popup(menuButton, 0, menuButton.height)
 
     Menu {
         id: menu
-        y: menuBtn.height
+        onClosed: menuButton.pad.focusCanvas()
 
         Menu {
             title: "Drawings"
+
             Instantiator {
-                model: pad.drawings
-                MenuItem {
+                model: menuButton.pad.drawings
+                delegate: MenuItem {
                     text: modelData
-                    onTriggered: pad.loadDrawing(modelData)
+                    checkable: true
+                    checked: modelData === menuButton.pad.currentDrawing
+                    onTriggered: menuButton.pad.openDrawing(modelData)
                 }
+                onObjectAdded: function (index, object) { drawingsMenu.insertItem(index, object) }
+                onObjectRemoved: function (index, object) { drawingsMenu.removeItem(object) }
             }
             MenuSeparator {}
-            MenuItem { text: "New"; onTriggered: pad.loadDrawing("Drawing " + Date.now()) }
-            MenuItem { text: "Delete"; onTriggered: {
-                if (pad.host) pad.host.removeFile(pad.host.dataDir + "/drawpad/drawings/" + pad.currentDrawing + ".drawpad")
-                pad.loadDrawing("My drawing")
-            }}
+            MenuItem {
+                text: "New drawing…"
+                onTriggered: nameDialog.ask("New drawing", "", function (name) { menuButton.pad.newDrawing(name) })
+            }
+            MenuItem {
+                text: "Rename “" + menuButton.pad.currentDrawing + "”…"
+                onTriggered: nameDialog.ask("Rename drawing", menuButton.pad.currentDrawing, function (name) {
+                    menuButton.pad.renameDrawing(name)
+                })
+            }
+            MenuItem {
+                text: "Delete “" + menuButton.pad.currentDrawing + "”…"
+                onTriggered: confirmDialog.open()
+            }
+
+            id: drawingsMenu
         }
 
         Menu {
             title: "Templates"
-            MenuItem { text: "Three Tier"; onTriggered: pad.ed.command("applyTemplate", "three-tier") }
-            MenuItem { text: "Microservices"; onTriggered: pad.ed.command("applyTemplate", "microservices") }
-            MenuItem { text: "Event Driven"; onTriggered: pad.ed.command("applyTemplate", "event-driven") }
-            MenuItem { text: "CQRS"; onTriggered: pad.ed.command("applyTemplate", "cqrs") }
+            Instantiator {
+                model: Core.TEMPLATES
+                delegate: MenuItem {
+                    text: modelData.name
+                    onTriggered: menuButton.pad.applyTemplate(modelData.id)
+                }
+                onObjectAdded: function (index, object) { templatesMenu.insertItem(index, object) }
+                onObjectRemoved: function (index, object) { templatesMenu.removeItem(object) }
+            }
+            id: templatesMenu
         }
 
-        MenuItem { text: "Import Mermaid..."; onTriggered: mermaidDialog.open() }
-        
-        Menu {
-            title: "Export"
-            MenuItem { text: "Export PNG"; onTriggered: pad.exportPng() }
-            MenuItem { text: "Export SVG"; onTriggered: pad.exportSvg() }
-            MenuItem { text: "Export Mermaid"; onTriggered: pad.exportMermaid() }
+        MenuItem {
+            text: "Import Mermaid…"
+            onTriggered: mermaidDialog.open()
         }
-
-        MenuItem { text: "Copy PNG"; onTriggered: pad.copyPng() }
-        MenuItem { text: "Copy SVG"; onTriggered: pad.copySvg() }
 
         MenuSeparator {}
 
-        MenuItem { text: "Toggle Grid"; onTriggered: pad.showGrid = !pad.showGrid }
-        MenuItem { text: "Toggle Snap"; onTriggered: pad.ed.command("toggleSnap") }
-        MenuItem { text: "Shortcuts"; onTriggered: shortcutsOverlay.visible = true }
+        Menu {
+            title: "Export"
+            MenuItem { text: "PNG to Pictures (Ctrl+S)"; onTriggered: menuButton.pad.exportPng(false) }
+            MenuItem {
+                text: "Selection as PNG"
+                enabled: menuButton.pad.hasSelection
+                onTriggered: menuButton.pad.exportPng(true)
+            }
+            MenuItem { text: "SVG to Pictures (Ctrl+Shift+S)"; onTriggered: menuButton.pad.exportSvg() }
+            MenuItem { text: "Mermaid to Documents/Draw Pad"; onTriggered: menuButton.pad.exportMermaid() }
+        }
+        Menu {
+            title: "Copy"
+            MenuItem { text: "As PNG (Ctrl+Shift+C)"; onTriggered: menuButton.pad.copyPng() }
+            MenuItem { text: "As SVG"; onTriggered: menuButton.pad.copySvg() }
+            MenuItem { text: "As Mermaid"; onTriggered: menuButton.pad.copyMermaid() }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            text: "Show grid (G)"
+            checkable: true
+            checked: menuButton.pad.showGrid
+            onTriggered: menuButton.pad.toggleGrid()
+        }
+        MenuItem {
+            text: "Snap to grid"
+            checkable: true
+            checked: {
+                menuButton.pad.rev
+                return !!(menuButton.pad.ed && menuButton.pad.ed.snapToGrid)
+            }
+            onTriggered: menuButton.pad.toggleSnap()
+        }
+        Menu {
+            title: "Paper"
+            Repeater {
+                model: [["auto", "Follow theme"], ["light", "Light"], ["dark", "Dark"]]
+                delegate: MenuItem {
+                    text: modelData[1]
+                    checkable: true
+                    checked: menuButton.pad.paperMode === modelData[0]
+                    onTriggered: menuButton.pad.setPaperMode(modelData[0])
+                }
+            }
+        }
+        MenuItem {
+            text: "Keyboard shortcuts (?)"
+            onTriggered: menuButton.pad.showShortcuts()
+        }
+    }
+
+    Popup {
+        id: nameDialog
+        onClosed: menuButton.pad.focusCanvas()
+
+        property var callback: null
+
+        function ask(title, value, cb) {
+            nameTitle.text = title
+            nameField.text = value
+            callback = cb
+            open()
+        }
+
+        parent: Overlay.overlay
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 3)
+        width: 300
+        padding: 12
+        modal: true
+        focus: true
+        background: Rectangle {
+            color: menuButton.pad.themePaper
+            border.color: Qt.rgba(menuButton.pad.uiTextColor.r, menuButton.pad.uiTextColor.g, menuButton.pad.uiTextColor.b, 0.3)
+            radius: 6
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { id: nameTitle; font.bold: true }
+            TextField {
+                id: nameField
+                Layout.fillWidth: true
+                selectByMouse: true
+                validator: RegularExpressionValidator { regularExpression: /[A-Za-z0-9 _-]{1,64}/ }
+                onAccepted: nameOk.clicked()
+            }
+            RowLayout {
+                Item { Layout.fillWidth: true }
+                Button { text: "Cancel"; onClicked: nameDialog.close() }
+                Button {
+                    id: nameOk
+                    text: "OK"
+                    enabled: nameField.text.trim().length > 0
+                    onClicked: {
+                        var cb = nameDialog.callback
+                        nameDialog.close()
+                        if (cb)
+                            cb(nameField.text.trim())
+                    }
+                }
+            }
+        }
+        onOpened: {
+            nameField.forceActiveFocus()
+            nameField.selectAll()
+        }
+    }
+
+    Popup {
+        id: confirmDialog
+        onClosed: menuButton.pad.focusCanvas()
+        parent: Overlay.overlay
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 3)
+        width: 320
+        padding: 12
+        modal: true
+        background: Rectangle {
+            color: menuButton.pad.themePaper
+            border.color: Qt.rgba(menuButton.pad.uiTextColor.r, menuButton.pad.uiTextColor.g, menuButton.pad.uiTextColor.b, 0.3)
+            radius: 6
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "Delete “" + menuButton.pad.currentDrawing + "”? This removes its file and cannot be undone."
+            }
+            RowLayout {
+                Item { Layout.fillWidth: true }
+                Button { text: "Cancel"; onClicked: confirmDialog.close() }
+                Button {
+                    text: "Delete"
+                    onClicked: {
+                        confirmDialog.close()
+                        menuButton.pad.deleteDrawing()
+                    }
+                }
+            }
+        }
     }
 
     Popup {
         id: mermaidDialog
-        width: 400; height: 300
+        onClosed: menuButton.pad.focusCanvas()
+        parent: Overlay.overlay
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 4)
+        width: Math.min(520, parent.width - 40)
+        height: Math.min(380, parent.height - 40)
+        padding: 12
         modal: true
-        anchors.centerIn: Overlay.overlay
-        ColumnLayout {
-            anchors.fill: parent
-            TextArea {
-                id: mermaidText
+        focus: true
+        background: Rectangle {
+            color: menuButton.pad.themePaper
+            border.color: Qt.rgba(menuButton.pad.uiTextColor.r, menuButton.pad.uiTextColor.g, menuButton.pad.uiTextColor.b, 0.3)
+            radius: 6
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: "Paste a Mermaid flowchart"; font.bold: true }
+            ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                TextArea {
+                    id: mermaidText
+                    selectByMouse: true
+                    font.family: "monospace"
+                    placeholderText: "flowchart LR\n  web[Web app] --> api{{API}}\n  api --> db[(Database)]"
+                }
+            }
+            Label {
+                id: mermaidError
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: "#e5484d"
+                visible: text.length > 0
             }
             RowLayout {
-                Button { text: "Import"; onClicked: { pad.ed.command("importMermaid", mermaidText.text); mermaidDialog.close() } }
+                Item { Layout.fillWidth: true }
                 Button { text: "Cancel"; onClicked: mermaidDialog.close() }
+                Button {
+                    text: "Import"
+                    onClicked: {
+                        var result = menuButton.pad.importMermaid(mermaidText.text)
+                        if (result && result.ok && !result.error) {
+                            mermaidDialog.close()
+                        } else {
+                            mermaidError.text = result && result.error ? result.error : "Nothing could be imported."
+                        }
+                    }
+                }
             }
         }
-    }
-
-    ShortcutsOverlay {
-        id: shortcutsOverlay
-        anchors.centerIn: Overlay.overlay
-        visible: false
+        onOpened: {
+            mermaidError.text = ""
+            mermaidText.forceActiveFocus()
+        }
     }
 }

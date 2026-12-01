@@ -4,7 +4,10 @@ import "../core/index.mjs" as Core
 
 Popup {
     id: popup
-    property var ed
+
+    onClosed: popup.pad.focusCanvas()
+    property var pad
+    property var ed: pad ? pad.ed : null
     width: 320
     height: 400
     padding: 8
@@ -13,8 +16,8 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     background: Rectangle {
-        color: pad.paperColor
-        border.color: pad.uiTextColor
+        color: popup.pad.themePaper
+        border.color: Qt.rgba(popup.pad.uiTextColor.r, popup.pad.uiTextColor.g, popup.pad.uiTextColor.b, 0.3)
         border.width: 1
         radius: 4
     }
@@ -41,6 +44,8 @@ Popup {
                         anchors.centerIn: parent
                         spacing: 4
                         Canvas {
+                            property color strokeColor: popup.pad.uiTextColor
+                            onStrokeColorChanged: requestPaint()
                             width: 40
                             height: 40
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -60,7 +65,7 @@ Popup {
                             onPaint: {
                                 var ctx = getContext("2d")
                                 ctx.reset()
-                                ctx.strokeStyle = pad.uiTextColor.toString()
+                                ctx.strokeStyle = strokeColor.toString()
                                 ctx.lineWidth = 1.5
                                 var style = Core.DEFAULT_STYLE
                                 var w = modelData.size[0], h = modelData.size[1]
@@ -78,7 +83,7 @@ Popup {
                         }
                         Text {
                             text: modelData.name
-                            color: pad.uiTextColor
+                            color: popup.pad.uiTextColor
                             font.pixelSize: 10
                             anchors.horizontalCenter: parent.horizontalCenter
                             horizontalAlignment: Text.AlignHCenter

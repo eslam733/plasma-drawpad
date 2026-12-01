@@ -6,6 +6,8 @@
 #include <QJSValue>
 #include <QFileSystemWatcher>
 
+class QJSEngine;
+
 class HostApp : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString dataDir READ dataDir CONSTANT)
@@ -13,7 +15,7 @@ class HostApp : public QObject {
     Q_PROPERTY(QString documentsDir READ documentsDir CONSTANT)
 
 public:
-    explicit HostApp(QObject* parent = nullptr);
+    explicit HostApp(QJSEngine* engine, QObject* parent = nullptr);
 
     QString dataDir() const;
     QString picturesDir() const;
@@ -22,8 +24,8 @@ public:
     Q_INVOKABLE void readFile(const QString& path, QJSValue cb);
     Q_INVOKABLE void writeFile(const QString& path, const QString& text, QJSValue cb);
     Q_INVOKABLE void listDir(const QString& path, QJSValue cb);
-    Q_INVOKABLE void removeFile(const QString& path);
-    Q_INVOKABLE void mkdir(const QString& path);
+    Q_INVOKABLE void removeFile(const QString& path, QJSValue cb = QJSValue());
+    Q_INVOKABLE void mkdir(const QString& path, QJSValue cb = QJSValue());
 
     Q_INVOKABLE void copyText(const QString& text);
     Q_INVOKABLE void readClipboardText(QJSValue cb);
@@ -33,5 +35,6 @@ signals:
     void controlDirChanged();
 
 private:
+    QJSEngine* m_engine;
     QFileSystemWatcher m_watcher;
 };

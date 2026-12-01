@@ -16,5 +16,8 @@
     <entry name="showGrid" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="paperMode" type="String">
+      <default>auto</default>
+    </entry>
   </group>
 </kcfg>

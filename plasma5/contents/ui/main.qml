@@ -24,8 +24,8 @@ Item {
 
         host: hostService
 
-        inkColor: PlasmaCore.Theme.viewTextColor
-        paperColor: PlasmaCore.Theme.viewBackgroundColor
+        themeInk: PlasmaCore.Theme.viewTextColor
+        themePaper: PlasmaCore.Theme.viewBackgroundColor
         accentColor: PlasmaCore.Theme.highlightColor
         uiTextColor: PlasmaCore.Theme.textColor
         fontFamily: PlasmaCore.Theme.defaultFont.family
@@ -35,19 +35,17 @@ Item {
         showGrid: plasmoid.configuration.showGrid
 
         currentDrawing: plasmoid.configuration.currentDrawing || "My drawing"
+        paperMode: plasmoid.configuration.paperMode || "auto"
+        legacyJson: plasmoid.configuration.shapesJson
+        hostName: "plasma5"
 
         onPinToggled: plasmoid.configuration.pinned = !plasmoid.configuration.pinned
         onGridToggled: plasmoid.configuration.showGrid = on
-
-        Component.onCompleted: {
-            if (plasmoid.configuration.shapesJson) {
-                // Migrate v1 shapesJson
-                var json = plasmoid.configuration.shapesJson
-                hostService.writeFile(hostService.dataDir + "/drawpad/drawings/My drawing.drawpad", json, function() {
-                    plasmoid.configuration.shapesJson = ""
-                })
-            }
-        }
+        onPaperModeChosen: plasmoid.configuration.paperMode = mode
+        onLegacyMigrated: plasmoid.configuration.shapesJson = ""
+        onShowRequested: plasmoid.expanded = true
+        onHideRequested: plasmoid.expanded = false
+        onToggleRequested: plasmoid.expanded = !plasmoid.expanded
 
         onCurrentDrawingChanged: {
             plasmoid.configuration.currentDrawing = currentDrawing

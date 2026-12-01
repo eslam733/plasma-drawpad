@@ -68,8 +68,10 @@ Item {
         writeChunk(0)
 
         function writeChunk(index) {
+            // the first chunk also creates the folder, so a write never races a separate mkdir
+            var prefix = index === 0 ? "mkdir -p " + quote(path.replace(/\/[^\/]*$/, "")) + " && " : ""
             var redirect = index === 0 ? " > " : " >> "
-            runCmd("printf %s '" + chunks[index] + "' | base64 -d" + redirect + quote(tmp), function (out, code) {
+            runCmd(prefix + "printf %s '" + chunks[index] + "' | base64 -d" + redirect + quote(tmp), function (out, code) {
                 if (code !== 0) {
                     if (cb)
                         cb(false)
@@ -101,8 +103,11 @@ Item {
         runCmd("rm -f " + quote(path))
     }
 
-    function mkdir(path) {
-        runCmd("mkdir -p " + quote(path))
+    function mkdir(path, cb) {
+        runCmd("mkdir -p " + quote(path), function (out, code) {
+            if (cb)
+                cb(code === 0)
+        })
     }
 
     KQuickAddons.Clipboard {

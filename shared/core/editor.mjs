@@ -370,9 +370,9 @@ export class Editor {
             let draft = {
                 type: 'connector',
                 id: newId(),
-                route: 'straight',
-                startHead: 'none',
-                endHead: this.tool === 'arrow' ? 'arrow' : 'none',
+                route: this.style.route || 'straight',
+                startHead: this.style.startHead || 'none',
+                endHead: this.style.endHead || (this.tool === 'arrow' ? 'arrow' : 'none'),
                 style: st,
             };
             draft.from = this._resolveBind(w.x, w.y, null);
@@ -1130,7 +1130,8 @@ export class Editor {
             let sels = this.items.filter(i => this.selection.includes(i.id));
             let targets = sels.length > 0 ? sels : this.items;
             if (targets.length > 0) {
-                let bs = targets.map(i => itemBounds(i, this.measure));
+                let byId = this._itemsById();
+                let bs = targets.map(i => itemBounds(i, this.measure, byId));
                 let minX = Math.min(...bs.map(b => b.x)),
                     maxX = Math.max(...bs.map(b => b.x + b.w));
                 let minY = Math.min(...bs.map(b => b.y)),
