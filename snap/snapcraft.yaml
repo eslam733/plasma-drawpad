@@ -1,5 +1,6 @@
 name: drawpad
 title: Draw Pad
+icon: icons/io.github.eslam733.drawpad.svg
 base: core22
 adopt-info: drawpad
 grade: stable
