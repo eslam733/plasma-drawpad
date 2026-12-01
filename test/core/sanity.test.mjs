@@ -338,3 +338,77 @@ tests.push({
         );
     },
 });
+
+tests.push({
+    name: 'sanity: undo keeps the current pan and zoom',
+    fn() {
+        const ed = newEditor();
+        drag(ed, 'rect', 100, 100, 260, 200);
+        ed.command('zoomIn');
+        ed.page.view.x = 300;
+        const view = JSON.stringify(ed.page.view);
+        ed.key('z', {ctrl: true});
+        assert(ed.page.shapes.length === 0, 'undo did not remove the box');
+        assert(
+            JSON.stringify(ed.page.view) === view,
+            `undo moved the view to ${JSON.stringify(ed.page.view)}`
+        );
+    },
+});
+
+tests.push({
+    name: 'sanity: undoing a new page while on it shows a page that exists',
+    fn() {
+        const ed = newEditor();
+        drag(ed, 'rect', 100, 100, 260, 200);
+        ed.command('addPage', 'Notes');
+        ed.key('z', {ctrl: true});
+        assert(
+            ed.doc.pages.length === 1 && ed.pageIndex === 0,
+            `page ${ed.pageIndex} of ${ed.doc.pages.length}`
+        );
+        ed.render(THEME, {grid: true});
+        ed.key('y', {ctrl: true});
+        assert(ed.doc.pages.length === 2, 'redo did not bring the page back');
+    },
+});
+
+tests.push({
+    name: 'sanity: undo shows the page it changed and drops selections of removed items',
+    fn() {
+        const ed = newEditor();
+        drag(ed, 'rect', 100, 100, 260, 200);
+        ed.command('addPage', 'Notes');
+        ed.command('switchPage', 0);
+        drag(ed, 'rect', 400, 100, 560, 200);
+        const box = ed.page.shapes[1];
+        ed.selection = [box.id];
+        ed.command('switchPage', 1);
+        ed.key('z', {ctrl: true});
+        assert(ed.pageIndex === 0, `undo changed page 0 but shows page ${ed.pageIndex}`);
+        assert(ed.page.shapes.length === 1 && ed.selection.length === 0, `stale selection ${ed.selection}`);
+    },
+});
+
+tests.push({
+    name: 'sanity: an outside change is one undoable step, not a history reset',
+    fn() {
+        const ed = newEditor();
+        drag(ed, 'rect', 100, 100, 260, 200);
+        const outside = JSON.parse(ed.toJSON());
+        outside.pages[0].shapes.push(
+            Object.assign({}, outside.pages[0].shapes[0], {id: 'agent', x: 600, text: 'AGENT'})
+        );
+        ed.load(JSON.stringify(outside), {keepHistory: true});
+        assert(ed.page.shapes.length === 2, 'outside change not loaded');
+        ed.key('z', {ctrl: true});
+        assert(ed.page.shapes.length === 1, 'Ctrl+Z should undo the outside change first');
+        ed.key('z', {ctrl: true});
+        assert(ed.page.shapes.length === 0, 'Ctrl+Z should then undo the box');
+        ed.load(ed.toJSON(), {keepHistory: true});
+        assert(
+            !ed.history.canUndo || ed.history.past.length === 0,
+            'reloading identical content added an undo step'
+        );
+    },
+});

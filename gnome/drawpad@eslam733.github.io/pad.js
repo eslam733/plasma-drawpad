@@ -581,8 +581,27 @@ export const DrawPad = GObject.registerClass(
             this._tabsKey = names;
             this._tabs.destroy_all_children();
             pages.forEach((page, index) => {
+                const content = new St.BoxLayout({style_class: 'drawpad-tab-content'});
+                content.add_child(new St.Label({text: page.name, y_align: Clutter.ActorAlign.CENTER}));
+                if (pages.length > 1) {
+                    // × deletes the page; Ctrl+Z brings it back
+                    const close = new St.Button({
+                        child: new Glyph('close', 12),
+                        style_class: 'drawpad-tab-close',
+                        can_focus: false,
+                        accessible_name: `Delete page ${page.name}`,
+                    });
+                    close.connect('clicked', () => {
+                        this._deletePage(index);
+                        this.focusCanvas();
+                    });
+                    close.connect('notify::hover', () =>
+                        this._setHint(close.hover ? 'Delete page (Ctrl+Z brings it back)' : '')
+                    );
+                    content.add_child(close);
+                }
                 const tab = new St.Button({
-                    label: page.name,
+                    child: content,
                     style_class: 'drawpad-tab',
                     can_focus: false,
                     button_mask: St.ButtonMask.ONE | St.ButtonMask.THREE,
@@ -747,6 +766,29 @@ export const DrawPad = GObject.registerClass(
                 ['dark', 'Dark'],
             ])
                 view.add_child(this._menuItem(label, () => this._setPaper(mode), {checked: paper === mode}));
+            view.add_child(this._heading('Page'));
+            view.add_child(
+                this._menuItem('Add page', () =>
+                    this._run('addPage', `Page ${this._editor.doc.pages.length + 1}`)
+                )
+            );
+            view.add_child(
+                this._menuItem('Rename page…', () =>
+                    this._askName('Rename page', this._editor.page.name, name =>
+                        this._run('renamePage', {index: this._editor.pageIndex, name})
+                    )
+                )
+            );
+            view.add_child(
+                this._menuItem('Delete this page', () => this._deletePage(this._editor.pageIndex), {
+                    enabled: this._editor.doc.pages.length > 1,
+                })
+            );
+            view.add_child(
+                this._menuItem('Clear this page', () => this._clearPage(), {
+                    enabled: this._editor.page.shapes.length > 0,
+                })
+            );
             view.add_child(this._heading('Help'));
             view.add_child(this._menuItem('Keyboard shortcuts (?)', () => this._openOverlay('shortcuts')));
             panel.add_child(view);
@@ -851,7 +893,7 @@ export const DrawPad = GObject.registerClass(
                 })
             );
             panel.add_child(
-                this._menuItem('Delete page', () => this._run('deletePage', index), {
+                this._menuItem('Delete page', () => this._deletePage(index), {
                     enabled: pages.length > 1,
                 })
             );
@@ -1127,6 +1169,21 @@ export const DrawPad = GObject.registerClass(
             if (target === parent) return;
             parent.remove_child(box);
             target.add_child(box);
+        }
+
+        // Deleting and clearing are undoable, so they say so instead of asking first.
+        _deletePage(index) {
+            const pages = this._editor.doc.pages;
+            if (pages.length < 2 || !pages[index]) return;
+            const name = pages[index].name;
+            this._run('deletePage', index);
+            this._flash(`Deleted page “${name}” · Ctrl+Z brings it back`);
+        }
+
+        _clearPage() {
+            if (this._editor.page.shapes.length === 0) return;
+            this._run('clear');
+            this._flash(`Cleared “${this._editor.page.name}” · Ctrl+Z brings it back`);
         }
 
         _setHint(text) {
@@ -1446,16 +1503,17 @@ export const DrawPad = GObject.registerClass(
 
         _applyLoaded(json, keepView) {
             const ed = this._editor;
-            const view = keepView ? Object.assign({}, ed.page.view) : null;
-            const pageIndex = ed.pageIndex;
             this._loading = true;
-            ed.load(json || '');
-            if (keepView && pageIndex < ed.doc.pages.length) {
-                ed.command('switchPage', pageIndex);
-                Object.assign(ed.page.view, view);
-            } else if (ed.page.shapes.length > 0) {
-                ed.command('zoomFit');
-                ed.command('deselect');
+            // keepView: the open drawing changed on disk; the view stays and the change is
+            // one undoable step
+            if (keepView) {
+                ed.load(json || '', {keepHistory: true});
+            } else {
+                ed.load(json || '');
+                if (ed.page.shapes.length > 0) {
+                    ed.command('zoomFit');
+                    ed.command('deselect');
+                }
             }
             this._loading = false;
             this._dirty = false;

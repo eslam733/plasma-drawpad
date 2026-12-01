@@ -110,6 +110,22 @@ FocusScope {
         stateTimer.restart()
     }
 
+    // Pages: deleting and clearing are undoable, so they say so instead of asking first.
+    function deletePage(index) {
+        if (!ed || ed.doc.pages.length < 2)
+            return
+        var name = ed.doc.pages[index].name
+        ed.command("deletePage", index)
+        showStatus("Deleted page “" + name + "” · Ctrl+Z brings it back")
+    }
+
+    function clearPage() {
+        if (!ed || ed.page.shapes.length === 0)
+            return
+        ed.command("clear")
+        showStatus("Cleared “" + ed.page.name + "” · Ctrl+Z brings it back")
+    }
+
     function showStatus(text) {
         statusText = text
         statusTimer.restart()
@@ -143,19 +159,18 @@ FocusScope {
         })
     }
 
+    // keepView: the open drawing changed on disk. The view stays, and the change is one
+    // undoable step (Ctrl+Z goes back to what the pad showed before).
     function applyLoaded(json, keepView) {
-        var view = keepView ? JSON.parse(JSON.stringify(ed.page.view)) : null
-        var pageIndex = ed.pageIndex
         loading = true
-        ed.load(json)
-        if (keepView && pageIndex < ed.doc.pages.length) {
-            ed.command("switchPage", pageIndex)
-            ed.page.view.x = view.x
-            ed.page.view.y = view.y
-            ed.page.view.zoom = view.zoom
-        } else if (ed.page.shapes.length > 0) {
-            ed.command("zoomFit")
-            ed.command("deselect")
+        if (keepView) {
+            ed.load(json, {keepHistory: true})
+        } else {
+            ed.load(json)
+            if (ed.page.shapes.length > 0) {
+                ed.command("zoomFit")
+                ed.command("deselect")
+            }
         }
         loading = false
         dirty = false

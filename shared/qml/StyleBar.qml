@@ -4,6 +4,7 @@ import QtQuick.Layouts 1.15
 
 // Style controls. They show the style of the single selected item (or the style for
 // new items when nothing is selected) and change both through the setStyle command.
+// None of them keeps keyboard focus, so shortcuts such as Ctrl+Z keep reaching the canvas.
 Flow {
     id: bar
 
@@ -138,6 +139,8 @@ Flow {
     }
 
     Slider {
+        focusPolicy: Qt.NoFocus
+        onPressedChanged: if (!pressed) bar.pad.focusCanvas()
         id: opacitySlider
         width: 70
         height: 30
@@ -153,6 +156,8 @@ Flow {
 
     // Text
     ComboBox {
+        focusPolicy: Qt.NoFocus
+        popup.onClosed: bar.pad.focusCanvas()
         id: fontSize
         width: 84
         height: 30
@@ -193,6 +198,8 @@ Flow {
         }
     }
     ComboBox {
+        focusPolicy: Qt.NoFocus
+        popup.onClosed: bar.pad.focusCanvas()
         visible: bar.connectorMode
         width: 118
         height: 30
@@ -205,6 +212,8 @@ Flow {
         ToolTip.text: "Start arrowhead"
     }
     ComboBox {
+        focusPolicy: Qt.NoFocus
+        popup.onClosed: bar.pad.focusCanvas()
         visible: bar.connectorMode
         width: 118
         height: 30
