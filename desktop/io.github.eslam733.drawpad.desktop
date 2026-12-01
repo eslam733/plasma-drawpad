@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Draw Pad
+GenericName=Sketch Pad
+Comment=Sketch system designs: boxes, databases, arrows, labels
+Exec=plasmawindowed io.github.eslam733.drawpad
+Icon=io.github.eslam733.drawpad
+Terminal=false
+Categories=Graphics;2DGraphics;VectorGraphics;
+Keywords=draw;sketch;diagram;whiteboard;system design;architecture;
+StartupWMClass=plasmawindowed

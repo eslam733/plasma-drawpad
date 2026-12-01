@@ -1,0 +1,23 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "43525248+eslam733@users.noreply.github.com",
+                "Name": "Eslam Mohamed"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "A quick sketch pad for system design: boxes, databases, arrows, labels, freehand",
+        "Icon": "io.github.eslam733.drawpad",
+        "Id": "io.github.eslam733.drawpad",
+        "License": "GPL-2.0+",
+        "Website": "https://github.com/eslam733/plasma-drawpad",
+        "Name": "Draw Pad",
+        "ServiceTypes": [
+            "Plasma/Applet"
+        ],
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}
