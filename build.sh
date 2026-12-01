@@ -20,6 +20,6 @@ if command -v gnome-extensions >/dev/null; then
     ext=gnome/drawpad@eslam733.github.io
     gnome/sync-core.sh
     gnome-extensions pack "$ext" --force --out-dir=dist \
-        --extra-source=pad.js --extra-source=core --extra-source=icons
+        --extra-source=pad.js --extra-source=widgets.js --extra-source=core --extra-source=icons
 fi
 ls dist/*.plasmoid dist/*.zip 2>/dev/null

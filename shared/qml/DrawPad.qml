@@ -163,7 +163,8 @@ FocusScope {
         stateTimer.restart()
     }
 
-    function openDrawing(name) {
+    // 'page' (optional) is applied once the file is loaded; the Plasma host reads files asynchronously.
+    function openDrawing(name, page) {
         commitOpenEdit()
         if (dirty)
             saveNow()
@@ -177,6 +178,8 @@ FocusScope {
             if (content) {
                 lastJson = content
                 applyLoaded(content, false)
+                if (page !== undefined && page !== null)
+                    ed.command("switchPage", page)
                 return
             }
             if (legacyJson && legacyJson !== "[]") {
@@ -284,19 +287,24 @@ FocusScope {
         onTriggered: pad.checkDisk()
     }
 
-    function checkDisk() {
-        if (!host || loading || dirty)
+    // 'done' (optional) runs after the check, whether or not anything was reloaded.
+    function checkDisk(done) {
+        var finish = done || function () {}
+        if (!host || loading || dirty) {
+            finish()
             return
+        }
         var name = currentDrawing
         host.readFile(drawingPath(name), function (disk) {
-            if (!disk || name !== currentDrawing || disk === lastJson)
-                return
-            if (gestureActive || textEditor.visible) {
-                reloadPending = true
-                return
+            if (disk && name === currentDrawing && disk !== lastJson) {
+                if (gestureActive || textEditor.visible) {
+                    reloadPending = true
+                } else {
+                    lastJson = disk
+                    applyLoaded(disk, true)
+                }
             }
-            lastJson = disk
-            applyLoaded(disk, true)
+            finish()
         })
     }
 
@@ -595,7 +603,14 @@ FocusScope {
                 return f.indexOf("cmd-") === 0 && f.slice(-5) === ".json"
             })
             commands.sort()
-            processCommands(commands, 0)
+            if (commands.length === 0) {
+                controlBusy = false
+                return
+            }
+            // an agent often writes the file and then sends commands: load its version first
+            checkDisk(function () {
+                processCommands(commands, 0)
+            })
         })
     }
 
@@ -665,6 +680,10 @@ FocusScope {
             return "pong"
         case "show":
             showRequested()
+            if (arg && arg.drawing && arg.drawing !== currentDrawing)
+                openDrawing(arg.drawing, arg.page)
+            else if (arg && arg.page !== undefined && arg.page !== null)
+                ed.command("switchPage", arg.page)
             return true
         case "hide":
             hideRequested()
@@ -674,9 +693,7 @@ FocusScope {
             return true
         case "openDrawing":
             showRequested()
-            openDrawing(typeof arg === "string" ? arg : arg.name)
-            if (arg && arg.page !== undefined)
-                ed.command("switchPage", arg.page)
+            openDrawing(typeof arg === "string" ? arg : arg.name, arg ? arg.page : undefined)
             return true
         case "toggleGrid":
             toggleGrid()
@@ -691,7 +708,7 @@ FocusScope {
             shortcuts.open()
             return true
         case "exportPng":
-            exportPng(false, arg)
+            exportPng(false, typeof arg === "string" ? arg : arg && arg.path)
             return true
         case "copyPng":
             copyPng()

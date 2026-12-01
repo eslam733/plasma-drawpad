@@ -6,9 +6,21 @@
       <summary>The current drawing</summary>
       <description>Shapes of the current drawing, stored as JSON.</description>
     </key>
+    <key name="current-drawing" type="s">
+      <default>'My drawing'</default>
+      <summary>Current drawing name</summary>
+    </key>
     <key name="show-grid" type="b">
       <default>true</default>
       <summary>Show the dot grid</summary>
+    </key>
+    <key name="snap" type="b">
+      <default>true</default>
+      <summary>Snap to grid</summary>
+    </key>
+    <key name="paper" type="s">
+      <default>'auto'</default>
+      <summary>Paper theme</summary>
     </key>
   </schema>
 </schemalist>
