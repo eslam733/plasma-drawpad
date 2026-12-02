@@ -13,6 +13,8 @@ Canvas {
 
     focus: true
     onRevChanged: requestPaint()
+    onWidthChanged: resize()
+    onHeightChanged: resize()
 
     // The dot grid lives on its own layer under the shapes. It is drawn once per zoom
     // level, one cell larger than the canvas, and panning only shifts it by the pan

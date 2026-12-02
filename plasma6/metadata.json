@@ -8,12 +8,12 @@
             }
         ],
         "Category": "Utilities",
-        "Description": "A quick sketch pad for system design: boxes, databases, arrows, labels, freehand",
+        "Description": "A sketch pad for system design: connected shapes, pages, templates, Mermaid and PNG/SVG export",
         "Icon": "io.github.eslam733.drawpad",
         "Id": "io.github.eslam733.drawpad",
         "License": "GPL-2.0+",
         "Name": "Draw Pad",
-        "Version": "1.1",
+        "Version": "2.0",
         "Website": "https://github.com/eslam733/plasma-drawpad"
     },
     "X-Plasma-API-Minimum-Version": "6.0"

@@ -10,16 +10,18 @@
   </developer>
   <description>
     <p>
-      Draw Pad is a small sketch pad for system design. Drop boxes, databases and arrows,
-      label them, and save the result as a PNG.
+      Draw Pad is a sketch pad for system design. Draw services, databases, queues and the
+      connections between them, label them, organise the work in drawings and pages, and
+      export it as PNG, SVG or Mermaid.
     </p>
     <ul>
-      <li>Boxes, ellipses, diamonds, databases, lines, arrows, freehand and text</li>
-      <li>Labels on shapes and arrows that move with them</li>
-      <li>Colors, stroke widths, tinted fill and dashed lines for async calls</li>
-      <li>Select, move, resize, duplicate, erase, undo and redo</li>
-      <li>Grid with snapping, and keyboard shortcuts for every tool</li>
-      <li>Your drawing is saved automatically</li>
+      <li>18 system design shapes: database, queue, cache, load balancer, server, cloud, actor, frame, sticky note and more</li>
+      <li>Connectors that stay attached to shapes, with straight, elbow or curved routes and several arrowheads</li>
+      <li>Select several items to align, distribute, group, lock, rotate and duplicate them</li>
+      <li>Colours, fills, line widths, dashes, opacity and an optional hand-drawn look</li>
+      <li>Several drawings, each with pages; pan and zoom</li>
+      <li>Templates for common architectures, Mermaid flowchart import and export, PNG and SVG export</li>
+      <li>Saved automatically; AI assistants can read and edit drawings through the Draw Pad MCP server</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.eslam733.plasma-drawpad.desktop</launchable>
@@ -31,12 +33,12 @@
   <url type="vcs-browser">https://github.com/eslam733/plasma-drawpad</url>
   <screenshots>
     <screenshot type="default">
-      <caption>A service architecture sketched in Draw Pad</caption>
-      <image>https://raw.githubusercontent.com/eslam733/plasma-drawpad/v1.1/docs/screenshot.png</image>
+      <caption>A microservice architecture in Draw Pad</caption>
+      <image>https://raw.githubusercontent.com/eslam733/plasma-drawpad/v2.0/docs/screenshot.png</image>
     </screenshot>
     <screenshot>
       <caption>Dark theme</caption>
-      <image>https://raw.githubusercontent.com/eslam733/plasma-drawpad/v1.1/docs/screenshot-dark.png</image>
+      <image>https://raw.githubusercontent.com/eslam733/plasma-drawpad/v2.0/docs/screenshot-dark.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -52,6 +54,18 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="2.0" date="2026-12-02">
+      <description>
+        <p>A new editor shared by every version of Draw Pad:</p>
+        <ul>
+          <li>18 system design shapes and connectors that stay attached to shapes</li>
+          <li>Multi-select with align, distribute, group, lock and rotate</li>
+          <li>Drawings and pages, pan and zoom, templates and Mermaid import</li>
+          <li>SVG and Mermaid export next to PNG</li>
+          <li>An MCP server so AI assistants can draw with you</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.2" date="2026-12-01">
       <description>
         <p>Draw Pad is now also available as a GNOME Shell extension and as a snap.</p>
