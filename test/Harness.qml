@@ -59,6 +59,17 @@ Window {
         }
     }
 
+    function findPainter(item) {
+        if (item.paintOps !== undefined)
+            return item
+        for (var i = 0; i < item.children.length; i++) {
+            var found = findPainter(item.children[i])
+            if (found)
+                return found
+        }
+        return null
+    }
+
     Timer {
         running: true; interval: 500
         onTriggered: {
@@ -75,6 +86,10 @@ Window {
             ed.command("zoomFit")
             if (!pad.hasSelection)
                 console.log("FAIL selection bar state")
+            // the editor must know the canvas's real size (fit, centring and zoom use it)
+            var canvas = findPainter(pad)
+            if (Math.round(ed.viewW) !== Math.round(canvas.width) || Math.round(ed.viewH) !== Math.round(canvas.height))
+                console.log("FAIL editor viewport", ed.viewW, ed.viewH, "but canvas is", canvas.width, canvas.height)
             console.log("VIEW", ed.viewW, ed.viewH, JSON.stringify(ed.page.view))
             pad.exportPng(false, Config.outDir + "/export.png")
         }
