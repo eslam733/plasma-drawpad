@@ -2,7 +2,7 @@
 Type=Application
 Name=Draw Pad
 GenericName=Sketch Pad
-Comment=Sketch system designs: boxes, databases, arrows, labels
+Comment=Sketch system designs: services, databases, queues and connections
 Exec=plasmawindowed io.github.eslam733.drawpad
 Icon=io.github.eslam733.drawpad
 Terminal=false
