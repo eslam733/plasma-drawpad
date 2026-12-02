@@ -1680,24 +1680,41 @@ export const DrawPad = GObject.registerClass(
 
         // ---- watching files: drawing changes and the live control queue
 
+        // File monitors pick up an agent's edits and commands at once. Creating one can
+        // fail (for example when the system's inotify limit is used up); then the pad
+        // checks the drawing and the control folder once a second instead.
         _watch() {
-            const drawings = Gio.File.new_for_path(this._drawingsDir).monitor_directory(
-                Gio.FileMonitorFlags.NONE,
-                null
-            );
-            drawings.connect('changed', (monitor, file) => {
-                if (file.get_basename() === `${this._name()}.drawpad`)
-                    this._later('disk', 150, () => this._checkDisk());
-            });
-            const control = Gio.File.new_for_path(this._controlDir).monitor_directory(
-                Gio.FileMonitorFlags.NONE,
-                null
-            );
-            control.connect('changed', (monitor, file) => {
-                if (file.get_basename().startsWith('cmd-'))
-                    this._later('control', 30, () => this._pollControl());
-            });
-            this._monitors.push(drawings, control);
+            try {
+                const drawings = Gio.File.new_for_path(this._drawingsDir).monitor_directory(
+                    Gio.FileMonitorFlags.NONE,
+                    null
+                );
+                drawings.connect('changed', (monitor, file) => {
+                    if (file.get_basename() === `${this._name()}.drawpad`)
+                        this._later('disk', 150, () => this._checkDisk());
+                });
+                this._monitors.push(drawings);
+                const control = Gio.File.new_for_path(this._controlDir).monitor_directory(
+                    Gio.FileMonitorFlags.NONE,
+                    null
+                );
+                control.connect('changed', (monitor, file) => {
+                    if (file.get_basename().startsWith('cmd-'))
+                        this._later('control', 30, () => this._pollControl());
+                });
+                this._monitors.push(control);
+            } catch (error) {
+                console.warn(
+                    `Draw Pad: watching files failed (${error.message}); checking once a second instead`
+                );
+                for (const monitor of this._monitors) monitor.cancel();
+                this._monitors = [];
+                this._poll = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
+                    this._checkDisk();
+                    this._pollControl();
+                    return GLib.SOURCE_CONTINUE;
+                });
+            }
         }
 
         async _pollControl() {
@@ -1946,6 +1963,8 @@ export const DrawPad = GObject.registerClass(
             this._timeouts.clear();
             if (this._heartbeat) GLib.source_remove(this._heartbeat);
             this._heartbeat = 0;
+            if (this._poll) GLib.source_remove(this._poll);
+            this._poll = 0;
             for (const monitor of this._monitors) monitor.cancel();
             this._monitors = [];
             this._layout = null;
